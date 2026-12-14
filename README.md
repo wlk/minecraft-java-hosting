@@ -17,6 +17,8 @@ Listed in start order (see [Staggered start](#staggered-start)).
 | `coblemon-przetrwanie`  | 25567     | Fabric 1.21.1 + Cobblemon | survival |
 | `coblemon-kreatywny`    | 25568     | Fabric 1.21.1 + Cobblemon | creative |
 
+Monsters do not spawn on `minecraft-kreatywny` and `redstone` (see [Game rules](#game-rules)).
+
 ## Layout on the host
 
 ```
@@ -111,6 +113,29 @@ Shared settings live in the `x-server` and `x-env` anchors in `compose.yaml`:
 - **Shutdown**: 90 s (vanilla) / 2 min (Cobblemon) to save before Docker kills the container; the image
   itself waits up to 60 s for the save.
 - **Logs**: Docker logs rotate at 10 MB × 3 files per server.
+
+## Game rules
+
+Since Minecraft 1.21.9 some settings are per-world game rules, not `server.properties` keys:
+`spawn-monsters` became `spawn_monsters`, `pvp` became `pvp`, `allow-nether` became
+`allow_entering_nether_using_portals` and `enable-command-block` became `command_blocks_work`.
+The image still writes `SPAWN_MONSTERS`, `PVP`, etc. to `server.properties`, which the vanilla servers
+ignore. Set game rules with `RCON_CMDS_STARTUP` instead; the image runs these commands over RCON on every
+start, once the server is listening:
+
+```yaml
+RCON_CMDS_STARTUP: |-
+  gamerule spawn_monsters false
+```
+
+Each line is one console command, so a `#` comment inside the block would be sent to the server. Check
+the live value with `docker compose exec redstone rcon-cli gamerule spawn_monsters`. Before relying on
+another `server.properties` env var on the vanilla servers, check that the key still exists in the
+[server.properties reference](https://minecraft.wiki/w/Server.properties). The Cobblemon servers run
+1.21.1, so for them those settings are still `server.properties` keys.
+
+Turning `spawn_monsters` off stops new spawns only. Hostile mobs already in the world despawn once no
+player is near, except named mobs and mobs holding picked-up items, which have to be killed.
 
 ## Adding a server
 

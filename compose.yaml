@@ -14,6 +14,11 @@
 #   docker compose up -d --no-deps pvp         # start one server only
 #   docker compose logs -f redstone            # follow logs
 #   docker compose exec pvp rcon-cli           # server console
+#
+# Monster spawning and PvP are game rules since Minecraft 1.21.9, not
+# server.properties keys, so the image's SPAWN_MONSTERS / PVP env vars do
+# nothing on the vanilla servers. Set them with RCON_CMDS_STARTUP instead:
+# the image runs those commands over RCON on every start (README: Game rules).
 
 name: minecraft
 
@@ -91,7 +96,8 @@ services:
       FORCE_GAMEMODE: "true"
       VIEW_DISTANCE: "13"
       LEVEL: "kreatywny"
-      SPAWN_MONSTERS: "false"
+      RCON_CMDS_STARTUP: |-
+        gamerule spawn_monsters false
     volumes:
       - ${DATA_ROOT:-~/minecraft-data}/minecraft-kreatywny:/data
 
@@ -112,7 +118,8 @@ services:
       FORCE_GAMEMODE: "true"
       VIEW_DISTANCE: "13"
       LEVEL: "kreatywny"
-      SPAWN_MONSTERS: "false"
+      RCON_CMDS_STARTUP: |-
+        gamerule spawn_monsters false
     volumes:
       - ${DATA_ROOT:-~/minecraft-data}/redstone:/data
 
@@ -132,12 +139,14 @@ services:
       TZ: "Europe/Warsaw"
       DIFFICULTY: "normal"
       FORCE_GAMEMODE: "true"
-      PVP: "true"
       SPAWN_PROTECTION: "0"  # players can fight and build right at spawn
       ALLOW_FLIGHT: "false"
       VIEW_DISTANCE: "10"  # lower: fast PvP movement needs more server CPU
       LEVEL: "pvp"
-      SPAWN_MONSTERS: "true"  # "false" for pure player-vs-player
+      # spawn_monsters false for pure player-vs-player.
+      RCON_CMDS_STARTUP: |-
+        gamerule pvp true
+        gamerule spawn_monsters true
     volumes:
       - ${DATA_ROOT:-~/minecraft-data}/pvp:/data
 
