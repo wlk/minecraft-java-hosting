@@ -7,7 +7,7 @@
 # Servers start one at a time: each waits until the previous one is healthy
 # (or has failed), so `docker compose up -d` never boots all JVMs at once.
 # Order: minecraft-przetrwanie -> minecraft-kreatywny -> redstone -> pvp
-#        -> coblemon-przetrwanie -> coblemon-kreatywny
+#        -> cobblemon-przetrwanie -> cobblemon-kreatywny
 #
 # Usage:
 #   docker compose up -d                       # start everything, in order
@@ -150,7 +150,7 @@ services:
     volumes:
       - ${DATA_ROOT:-~/minecraft-data}/pvp:/data
 
-  coblemon-przetrwanie:
+  cobblemon-przetrwanie:
     <<: *server
     image: itzg/minecraft-server:java21
     stop_grace_period: 2m  # modded world saves take longer
@@ -172,14 +172,14 @@ services:
       # Previous seed: -5672066340366196282
       SEED: "363050407777632563"
     volumes:
-      - ${DATA_ROOT:-~/minecraft-data}/coblemon-przetrwanie:/data
+      - ${DATA_ROOT:-~/minecraft-data}/cobblemon-przetrwanie:/data
 
-  coblemon-kreatywny:
+  cobblemon-kreatywny:
     <<: *server
     image: itzg/minecraft-server:java21
     stop_grace_period: 2m  # modded world saves take longer
     depends_on:
-      coblemon-przetrwanie: *after
+      cobblemon-przetrwanie: *after
     ports:
       - "25568:25565"
     environment:
@@ -196,4 +196,4 @@ services:
       # Previous seed: -5672066340366196282
       SEED: "363050407777632563"
     volumes:
-      - ${DATA_ROOT:-~/minecraft-data}/coblemon-kreatywny:/data
+      - ${DATA_ROOT:-~/minecraft-data}/cobblemon-kreatywny:/data

@@ -14,8 +14,8 @@ Listed in start order (see [Staggered start](#staggered-start)).
 | `minecraft-kreatywny`   | 25566     | Vanilla                   | survival |
 | `redstone`              | 25570     | Vanilla                   | creative |
 | `pvp`                   | 25581     | Vanilla, PvP on           | survival |
-| `coblemon-przetrwanie`  | 25567     | Fabric 1.21.1 + Cobblemon | survival |
-| `coblemon-kreatywny`    | 25568     | Fabric 1.21.1 + Cobblemon | creative |
+| `cobblemon-przetrwanie` | 25567     | Fabric 1.21.1 + Cobblemon | survival |
+| `cobblemon-kreatywny`   | 25568     | Fabric 1.21.1 + Cobblemon | creative |
 
 Monsters do not spawn on `minecraft-kreatywny` and `redstone` (see [Game rules](#game-rules)).
 
@@ -148,7 +148,14 @@ player is near, except named mobs and mobs holding picked-up items, which have t
 
 Before this repo every server had its own `~/<server>/docker-compose.yml` and `~/<server>/data`.
 [`scripts/migrate-data.sh`](scripts/migrate-data.sh) stops each old stack, moves its data to
-`~/minecraft-data/<server>` and parks the old compose dir in `~/minecraft-legacy/`:
+`~/minecraft-data/<server>` and parks the old compose dir in `~/minecraft-legacy/`.
+
+The Cobblemon servers used to be spelled `coblemon-*`. The script moves their data from the old
+`~/coblemon-*` dirs to `~/minecraft-data/cobblemon-*`. If the host was already migrated under the old
+spelling (`~/minecraft-data/coblemon-*`), it stops and removes those containers and renames the data dirs;
+without that, `docker compose up -d` would start the Cobblemon servers on new, empty worlds.
+
+Sync the new files with `scripts/deploy.sh` (no `--apply`) first, then on the host:
 
 ```sh
 cd ~/minecraft-java-hosting
@@ -165,6 +172,6 @@ docker compose up -d && docker compose ps
 - `actionlint` for workflow files
 - `shellcheck` for `scripts/*.sh` and the test stubs
 - `scripts/check-compose.sh`: `docker compose config` plus duplicate host port / data dir checks
-- [bats](https://github.com/bats-core/bats-core) tests in `tests/` for `deploy.sh` and `upgrade.sh`.
-  `ssh` and `docker` are stubbed; rsync runs for real against a temp dir. Run locally with
-  `npx bats@1.11.0 tests`.
+- [bats](https://github.com/bats-core/bats-core) tests in `tests/` for `deploy.sh`, `upgrade.sh` and
+  `migrate-data.sh`. `ssh` and `docker` are stubbed; rsync and the data moves run for real in a temp
+  dir. Run locally with `npx bats@1.11.0 tests`.
