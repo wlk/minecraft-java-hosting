@@ -14,8 +14,10 @@ Listed in start order (see [Staggered start](#staggered-start)).
 | `minecraft-kreatywny`   | 25566     | Vanilla                   | survival |
 | `redstone`              | 25570     | Vanilla                   | creative |
 | `pvp`                   | 25581     | Vanilla, PvP on           | survival |
-| `coblemon-przetrwanie`  | 25567     | Fabric 1.21.1 + Cobblemon | survival |
-| `coblemon-kreatywny`    | 25568     | Fabric 1.21.1 + Cobblemon | creative |
+| `cobblemon-przetrwanie` | 25567     | Fabric 1.21.1 + Cobblemon | survival |
+| `cobblemon-kreatywny`   | 25568     | Fabric 1.21.1 + Cobblemon | creative |
+
+Monsters do not spawn on `minecraft-kreatywny` and `redstone` (see [Game rules](#game-rules)).
 
 ## Layout on the host
 
@@ -112,6 +114,29 @@ Shared settings live in the `x-server` and `x-env` anchors in `compose.yaml`:
   itself waits up to 60 s for the save.
 - **Logs**: Docker logs rotate at 10 MB × 3 files per server.
 
+## Game rules
+
+Since Minecraft 1.21.9 some settings are per-world game rules, not `server.properties` keys:
+`spawn-monsters` became `spawn_monsters`, `pvp` became `pvp`, `allow-nether` became
+`allow_entering_nether_using_portals` and `enable-command-block` became `command_blocks_work`.
+The image still writes `SPAWN_MONSTERS`, `PVP`, etc. to `server.properties`, which the vanilla servers
+ignore. Set game rules with `RCON_CMDS_STARTUP` instead; the image runs these commands over RCON on every
+start, once the server is listening:
+
+```yaml
+RCON_CMDS_STARTUP: |-
+  gamerule spawn_monsters false
+```
+
+Each line is one console command, so a `#` comment inside the block would be sent to the server. Check
+the live value with `docker compose exec redstone rcon-cli gamerule spawn_monsters`. Before relying on
+another `server.properties` env var on the vanilla servers, check that the key still exists in the
+[server.properties reference](https://minecraft.wiki/w/Server.properties). The Cobblemon servers run
+1.21.1, so for them those settings are still `server.properties` keys.
+
+Turning `spawn_monsters` off stops new spawns only. Hostile mobs already in the world despawn once no
+player is near, except named mobs and mobs holding picked-up items, which have to be killed.
+
 ## Adding a server
 
 1. Add a service to `compose.yaml` (copy an existing one; `<<: *server` pulls in shared settings).
@@ -123,7 +148,14 @@ Shared settings live in the `x-server` and `x-env` anchors in `compose.yaml`:
 
 Before this repo every server had its own `~/<server>/docker-compose.yml` and `~/<server>/data`.
 [`scripts/migrate-data.sh`](scripts/migrate-data.sh) stops each old stack, moves its data to
-`~/minecraft-data/<server>` and parks the old compose dir in `~/minecraft-legacy/`:
+`~/minecraft-data/<server>` and parks the old compose dir in `~/minecraft-legacy/`.
+
+The Cobblemon servers used to be spelled `coblemon-*`. The script moves their data from the old
+`~/coblemon-*` dirs to `~/minecraft-data/cobblemon-*`. If the host was already migrated under the old
+spelling (`~/minecraft-data/coblemon-*`), it stops and removes those containers and renames the data dirs;
+without that, `docker compose up -d` would start the Cobblemon servers on new, empty worlds.
+
+Sync the new files with `scripts/deploy.sh` (no `--apply`) first, then on the host:
 
 ```sh
 cd ~/minecraft-java-hosting
@@ -140,6 +172,6 @@ docker compose up -d && docker compose ps
 - `actionlint` for workflow files
 - `shellcheck` for `scripts/*.sh` and the test stubs
 - `scripts/check-compose.sh`: `docker compose config` plus duplicate host port / data dir checks
-- [bats](https://github.com/bats-core/bats-core) tests in `tests/` for `deploy.sh` and `upgrade.sh`.
-  `ssh` and `docker` are stubbed; rsync runs for real against a temp dir. Run locally with
-  `npx bats@1.11.0 tests`.
+- [bats](https://github.com/bats-core/bats-core) tests in `tests/` for `deploy.sh`, `upgrade.sh` and
+  `migrate-data.sh`. `ssh` and `docker` are stubbed; rsync and the data moves run for real in a temp
+  dir. Run locally with `npx bats@1.11.0 tests`.
