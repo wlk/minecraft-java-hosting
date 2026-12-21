@@ -91,7 +91,7 @@ services:
       INIT_MEMORY: "1G"
       MAX_MEMORY: "2G"
       MOTD: "Tryb kreatywny"
-      MODE: "0"  # 0 = survival, 1 = creative, 2 = adventure
+      MODE: "1"  # 0 = survival, 1 = creative, 2 = adventure
       TZ: "Europe/Warsaw"
       FORCE_GAMEMODE: "true"
       VIEW_DISTANCE: "13"

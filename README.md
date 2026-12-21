@@ -11,7 +11,7 @@ Listed in start order (see [Staggered start](#staggered-start)).
 | Service                 | Host port | Type                      | Mode     |
 | ----------------------- | --------- | ------------------------- | -------- |
 | `minecraft-przetrwanie` | 25565     | Vanilla                   | survival |
-| `minecraft-kreatywny`   | 25566     | Vanilla                   | survival |
+| `minecraft-kreatywny`   | 25566     | Vanilla                   | creative |
 | `redstone`              | 25570     | Vanilla                   | creative |
 | `pvp`                   | 25581     | Vanilla, PvP on           | survival |
 | `cobblemon-przetrwanie` | 25567     | Fabric 1.21.1 + Cobblemon | survival |
