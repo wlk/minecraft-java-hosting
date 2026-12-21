@@ -6,31 +6,73 @@ project ([`compose.yaml`](compose.yaml)) using the
 
 ## Servers
 
-Listed in start order (see [Starting the stack](#starting-the-stack)). All of them run on demand: the host ports
-belong to the `lazymc` proxy, which starts a server when a player joins and stops it again once nobody has
-played on it for a while (see [On-demand servers](#on-demand-servers)).
+All of them run on demand: the host ports belong to the `lazymc` proxy, which starts a server when a player
+joins and stops it again once nobody has played on it for a while (see [On-demand servers](#on-demand-servers)).
+Join at `<host>:<port>`.
 
-| Service                 | Host port | Type                      | Mode      |
-| ----------------------- | --------- | ------------------------- | --------- |
-| `minecraft-przetrwanie` | 25565     | Vanilla                   | survival  |
-| `minecraft-kreatywny`   | 25566     | Vanilla                   | creative  |
-| `redstone`              | 25570     | Vanilla                   | creative  |
-| `pvp`                   | 25581     | Vanilla, PvP on           | survival  |
-| `cobblemon-przetrwanie` | 25567     | Fabric 1.21.1 + Cobblemon | survival  |
-| `cobblemon-kreatywny`   | 25568     | Fabric 1.21.1 + Cobblemon | creative  |
-| `mysterious-island`     | 25569     | Vanilla 1.21.4, map       | adventure |
-| `harry-potter`          | 25571     | Vanilla, map              | adventure |
-| `mapa-swiata`           | 25572     | Vanilla, map              | creative  |
-| `parkour-spiral`        | 25573     | Vanilla 26.3, map         | adventure |
-| `parkour-paradise`      | 25574     | Vanilla 26.3, map         | adventure |
-| `sprint-racer`          | 25576     | Vanilla 26.4.1, map       | adventure |
-| `voxel-park`            | 25577     | Vanilla 1.21.11, map      | adventure |
-| `oneblock`              | 25578     | Vanilla 26.1.2, map       | survival  |
+A client must run exactly the Minecraft version of the server it joins, so the servers are grouped by that
+version below: one launcher instance per group (e.g. in [Prism Launcher](https://prismlauncher.org/)) joins
+every server in it. Maps are described under [Map servers](#map-servers). PvP is on everywhere (the vanilla
+default).
 
-Servers with a version in the table only accept that Minecraft version: players pick it in the launcher.
-The others run the newest release.
+### Newest release (now 26.4.1), vanilla
 
-Monsters do not spawn on `minecraft-kreatywny` and `redstone` (see [Game rules](#game-rules)).
+Prism: version 26.4.1, no mod loader. `sprint-racer` is pinned to 26.4.1, the version its map needs; the others
+follow the newest release on each upgrade (see [Upgrading servers](#upgrading-servers)), so after a new release
+they need a new instance and this group splits.
+
+| Service                 | Port  | World                          | Mode      | Difficulty | Notes                                                       |
+| ----------------------- | ----- | ------------------------------ | --------- | ---------- | ----------------------------------------------------------- |
+| `minecraft-przetrwanie` | 25565 | generated                      | survival  | easy       |                                                             |
+| `minecraft-kreatywny`   | 25566 | generated                      | creative  | easy       | monsters off ([game rule](#game-rules))                     |
+| `redstone`              | 25570 | generated                      | creative  | easy       | monsters off ([game rule](#game-rules))                     |
+| `pvp`                   | 25581 | generated                      | survival  | normal     | for PvP fights                                              |
+| `harry-potter`          | 25571 | map: The World of Harry Potter | adventure | peaceful   |                                                             |
+| `mapa-swiata`           | 25572 | map: Earth Map World           | creative  | peaceful   | world border 5120 blocks wide                               |
+| `sprint-racer`          | 25576 | map: Sprint Racer              | adventure | normal     | requires its resource pack: accept it on first join (49 MB) |
+
+### 26.3, vanilla
+
+Prism: version 26.3, no mod loader.
+
+| Service            | Port  | World                   | Mode      | Difficulty | Notes |
+| ------------------ | ----- | ----------------------- | --------- | ---------- | ----- |
+| `parkour-spiral`   | 25573 | map: Parkour Spiral 3   | adventure | peaceful   |       |
+| `parkour-paradise` | 25574 | map: Parkour Paradise 3 | adventure | peaceful   |       |
+
+### 26.1.2, vanilla
+
+Prism: version 26.1.2, no mod loader.
+
+| Service    | Port  | World         | Mode     | Difficulty | Notes                                        |
+| ---------- | ----- | ------------- | -------- | ---------- | -------------------------------------------- |
+| `oneblock` | 25578 | map: OneBlock | survival | easy       | all players share one block; texts in Polish |
+
+### 1.21.11, vanilla
+
+Prism: version 1.21.11, no mod loader.
+
+| Service      | Port  | World           | Mode      | Difficulty | Notes                          |
+| ------------ | ----- | --------------- | --------- | ---------- | ------------------------------ |
+| `voxel-park` | 25577 | map: Voxel Park | adventure | easy       | a few minigames fight monsters |
+
+### 1.21.4, vanilla
+
+Prism: version 1.21.4, no mod loader.
+
+| Service             | Port  | World                      | Mode      | Difficulty | Notes |
+| ------------------- | ----- | -------------------------- | --------- | ---------- | ----- |
+| `mysterious-island` | 25569 | map: The Mysterious Island | adventure | easy       |       |
+
+### 1.21.1, Fabric + Cobblemon
+
+Prism: version 1.21.1, mod loader Fabric; then add the mods Cobblemon 1.8.4 and Fabric API (Edit, Mods,
+Download mods). Cobblemon must be the same version as on the servers, which pin it in `compose.yaml`.
+
+| Service                 | Port  | World     | Mode     | Difficulty | Notes |
+| ----------------------- | ----- | --------- | -------- | ---------- | ----- |
+| `cobblemon-przetrwanie` | 25567 | generated | survival | easy       |       |
+| `cobblemon-kreatywny`   | 25568 | generated | creative | easy       |       |
 
 ## Layout on the host
 
