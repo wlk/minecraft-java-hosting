@@ -4,17 +4,23 @@
 # Data for each server lives at ${DATA_ROOT}/<service-name>
 # (default: ~/minecraft-data/<service-name>), mounted as /data.
 #
+# The servers run on demand: the lazymc proxy owns every server's host port,
+# starts a sleeping (stopped) server when a player joins and stops it again
+# once it has been empty for a while (README: On-demand servers).
+#
 # Servers start one at a time: each waits until the previous one is healthy
-# (or has failed), so `docker compose up -d` never boots all JVMs at once.
+# (or has failed), so they never boot all at once. The proxy starts last and
+# stops them all when it starts. Start the stack with scripts/up.sh, not a
+# plain `docker compose up -d` (see that script for why).
 # Order: minecraft-przetrwanie -> minecraft-kreatywny -> redstone -> pvp
 #        -> cobblemon-przetrwanie -> cobblemon-kreatywny -> mysterious-island
-#        -> harry-potter -> mapa-swiata
+#        -> harry-potter -> mapa-swiata -> lazymc (with docker-api)
 #
 # Usage:
-#   docker compose up -d                       # start everything, in order
-#   docker compose up -d --no-deps pvp         # start one server only
+#   scripts/up.sh                              # start everything, servers asleep
+#   docker compose logs -f lazymc              # proxy: wake and sleep events
 #   docker compose logs -f redstone            # follow logs
-#   docker compose exec pvp rcon-cli           # server console
+#   docker compose exec pvp rcon-cli           # server console (while awake)
 #
 # Monster spawning and PvP are game rules since Minecraft 1.21.9, not
 # server.properties keys, so the image's SPAWN_MONSTERS / PVP env vars do
@@ -23,10 +29,20 @@
 
 name: minecraft
 
+# Docker's json-file driver never rotates by default.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 x-server: &server
   tty: true
   stdin_open: true
-  restart: unless-stopped
+  # Only the proxy (and compose) start servers. A restart policy would let
+  # Docker start a server the proxy just put to sleep; a crashed server is
+  # started again by the proxy when the next player connects.
+  restart: "no"
   # The image waits up to 60s (STOP_DURATION) for the world save on shutdown;
   # leave headroom before Docker sends SIGKILL.
   stop_grace_period: 90s
@@ -36,12 +52,7 @@ x-server: &server
   healthcheck:
     start_period: 5m
     start_interval: 5s
-  # Docker's json-file driver never rotates by default.
-  logging:
-    driver: json-file
-    options:
-      max-size: "10m"
-      max-file: "3"
+  logging: *logging
 
 # Environment shared by every server. Merge into a service with `<<: *env`.
 x-env: &env
@@ -57,17 +68,24 @@ x-env: &env
   # (set per server) when players are on.
   INIT_MEMORY: "512M"
 
-# Freeze an idle server's Java process (SIGSTOP) and wake it when a player
-# connects: no CPU while frozen, and the kernel can swap its memory out.
-# Only for servers older than 1.21.2; newer ones stop ticking by themselves
-# when empty (pause-when-empty-seconds). Merge with `<<: [*env, *autopause]`.
-x-autopause: &autopause
-  ENABLE_AUTOPAUSE: "true"
-  # A frozen process looks like one very long tick to the server watchdog,
-  # which would kill the server after it wakes.
-  MAX_TICK_TIME: "-1"
-  # Freeze 10 min after the last player leaves (image default: 1 h).
-  AUTOPAUSE_TIMEOUT_EST: "600"
+# lazymc settings shared by every server, read by the proxy from the server
+# container's labels. Merge into a server's labels with `<<: *lazymc`, then
+# set its group, address, port and data directory (README: On-demand servers).
+x-lazymc: &lazymc
+  lazymc.enabled: "true"
+  # Stop a server 15 min after the last player leaves.
+  lazymc.time.sleep_after: "900"
+  # First starts download worlds and mods; the default (5 min) can be too short.
+  lazymc.server.start_timeout: "600"
+  # Hold a joining player while the server starts; past 25 s (the client
+  # gives up at 30 s) kick them with the message below so they retry.
+  lazymc.join.methods: "hold,kick"
+  lazymc.join.hold.timeout: "25"
+  lazymc.join.kick.starting: "Serwer się uruchamia. Spróbuj ponownie za minutę."
+  lazymc.join.kick.stopping: "Serwer się wyłącza. Spróbuj ponownie za minutę."
+  lazymc.motd.sleeping: "Serwer śpi. Dołącz, żeby go obudzić."
+  lazymc.motd.starting: "Serwer się uruchamia..."
+  lazymc.motd.stopping: "Serwer się wyłącza..."
 
 # Start after the named server is healthy. `required: false` means a server
 # that crashes or never gets healthy delays the chain instead of blocking it.
@@ -75,12 +93,107 @@ x-after: &after
   condition: service_healthy
   required: false
 
+# Fixed server addresses: lazymc keeps the address it was given, and a
+# container can get a new one each time it starts. Use a subnet nothing else
+# on the host or the LAN uses.
+networks:
+  servers:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+  # Only the proxy and the Docker API filter; no outside access.
+  docker-api:
+    internal: true
+
 services:
+  # On-demand proxy in front of every server (README: On-demand servers).
+  # When it starts it stops every server, so it comes last in the chain.
+  # Images are pinned by digest: upgrade.sh does not move them.
+  lazymc:
+    image: >-
+      ghcr.io/joesturge/lazymc-docker-proxy:v2.8.0@sha256:5eeb988a925e842eb8de85bf14cb97546a7a773d29ea35033b75b1d0af40edfe
+    depends_on:
+      mapa-swiata: *after
+      docker-api:
+        condition: service_started
+    restart: unless-stopped
+    # On stop it stops every running server, one after another. If it is
+    # killed first, nothing is lost: `compose stop` stops the servers next,
+    # and the proxy stops any still running when it starts again.
+    stop_grace_period: 5m
+    logging: *logging
+    # It parses traffic from players, so give it as little as possible.
+    read_only: true
+    tmpfs:
+      - /app  # health status and generated lazymc configs
+      # Default lazymc.server.directory: lazymc runs its start command
+      # there, so it must exist. Left empty on purpose: no server data is
+      # mounted, since lazymc would only read banned-ips.json and
+      # whitelist.json (neither useful behind the proxy) and
+      # server.properties holds the RCON password.
+      - /server
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      DOCKER_HOST: "tcp://docker-api:2375"
+    networks:
+      servers:
+        ipv4_address: 172.30.0.2
+      docker-api: {}
+    ports:
+      - "25565:25565"  # minecraft-przetrwanie
+      - "25566:25566"  # minecraft-kreatywny
+      - "25570:25570"  # redstone
+      - "25581:25581"  # pvp
+      - "25567:25567"  # cobblemon-przetrwanie
+      - "25568:25568"  # cobblemon-kreatywny
+      - "25569:25569"  # mysterious-island
+      - "25571:25571"  # harry-potter
+      - "25572:25572"  # mapa-swiata
+
+  # Docker API filter for the proxy (CetusGuard): it may list, start and stop
+  # containers and nothing else, so a compromised proxy cannot create
+  # containers or exec into them. Only the proxy can reach it.
+  docker-api:
+    image: docker.io/hectorm/cetusguard:v1.2.1@sha256:f1d135fe4da93a8064854ae74d75c4c895d70056422033ff11425ebc591bf6ad
+    restart: unless-stopped
+    logging: *logging
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      CETUSGUARD_BACKEND_ADDR: "unix:///var/run/docker.sock"
+      CETUSGUARD_FRONTEND_ADDR: "tcp://:2375"
+      # Exactly the requests lazymc-docker-proxy v2.8.0 sends; recheck them
+      # when bumping its image (CETUSGUARD_LOG_LEVEL: "7" logs requests).
+      # Start and stop need a full container ID, and the proxy can only list
+      # containers labelled for lazymc, so it cannot touch any other
+      # container. CetusGuard also allows /_ping, /version and /info.
+      # yamllint disable rule:line-length
+      CETUSGUARD_RULES: |-
+        ! List lazymc's containers: all, or one group by status (either key order)
+        GET %API_PREFIX_CONTAINERS%/json\?all=true&filters=%7B%22label%22%3A%5B%22lazymc\.enabled%3Dtrue%22%5D%7D&size=false
+        GET %API_PREFIX_CONTAINERS%/json\?all=true&filters=%7B%22label%22%3A%5B%22lazymc\.group%3D[a-z0-9-]+%22%5D%2C%22status%22%3A%5B%22(?:running|exited)%22%5D%7D&size=false
+        GET %API_PREFIX_CONTAINERS%/json\?all=true&filters=%7B%22status%22%3A%5B%22(?:running|exited)%22%5D%2C%22label%22%3A%5B%22lazymc\.group%3D[a-z0-9-]+%22%5D%7D&size=false
+        ! Start or stop a container by full ID
+        POST %API_PREFIX_CONTAINERS%/[0-9a-f]{64}/(?:start|stop)
+      # yamllint enable rule:line-length
+    networks:
+      - docker-api
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
   minecraft-przetrwanie:
     <<: *server
     image: itzg/minecraft-server:latest
-    ports:
-      - "25565:25565"
+    networks:
+      servers:
+        ipv4_address: 172.30.0.10
+    labels:
+      <<: *lazymc
+      lazymc.group: "minecraft-przetrwanie"
+      lazymc.server.address: "172.30.0.10:25565"
+      lazymc.port: "25565"
     environment:
       <<: *env
       MAX_MEMORY: "2G"
@@ -99,8 +212,14 @@ services:
     image: itzg/minecraft-server:latest
     depends_on:
       minecraft-przetrwanie: *after
-    ports:
-      - "25566:25565"
+    networks:
+      servers:
+        ipv4_address: 172.30.0.11
+    labels:
+      <<: *lazymc
+      lazymc.group: "minecraft-kreatywny"
+      lazymc.server.address: "172.30.0.11:25565"
+      lazymc.port: "25566"
     environment:
       <<: *env
       MAX_MEMORY: "2G"
@@ -120,8 +239,14 @@ services:
     image: itzg/minecraft-server:latest
     depends_on:
       minecraft-kreatywny: *after
-    ports:
-      - "25570:25565"
+    networks:
+      servers:
+        ipv4_address: 172.30.0.12
+    labels:
+      <<: *lazymc
+      lazymc.group: "redstone"
+      lazymc.server.address: "172.30.0.12:25565"
+      lazymc.port: "25570"
     environment:
       <<: *env
       MAX_MEMORY: "2G"
@@ -141,8 +266,14 @@ services:
     image: itzg/minecraft-server:latest
     depends_on:
       redstone: *after
-    ports:
-      - "25581:25565"
+    networks:
+      servers:
+        ipv4_address: 172.30.0.13
+    labels:
+      <<: *lazymc
+      lazymc.group: "pvp"
+      lazymc.server.address: "172.30.0.13:25565"
+      lazymc.port: "25581"
     environment:
       <<: *env
       MAX_MEMORY: "2G"
@@ -168,10 +299,17 @@ services:
     stop_grace_period: 2m  # modded world saves take longer
     depends_on:
       pvp: *after
-    ports:
-      - "25567:25565"
+    networks:
+      servers:
+        ipv4_address: 172.30.0.14
+    labels:
+      <<: *lazymc
+      lazymc.group: "cobblemon-przetrwanie"
+      lazymc.server.address: "172.30.0.14:25565"
+      lazymc.port: "25567"
+      lazymc.time.sleep_after: "1800"  # starts slowly: sleep later
     environment:
-      <<: [*env, *autopause]
+      <<: *env
       TYPE: "FABRIC"
       VERSION: "1.21.1"
       INIT_MEMORY: "1G"  # a modded heap is bigger even when idle
@@ -192,10 +330,17 @@ services:
     stop_grace_period: 2m  # modded world saves take longer
     depends_on:
       cobblemon-przetrwanie: *after
-    ports:
-      - "25568:25565"
+    networks:
+      servers:
+        ipv4_address: 172.30.0.15
+    labels:
+      <<: *lazymc
+      lazymc.group: "cobblemon-kreatywny"
+      lazymc.server.address: "172.30.0.15:25565"
+      lazymc.port: "25568"
+      lazymc.time.sleep_after: "1800"  # starts slowly: sleep later
     environment:
-      <<: [*env, *autopause]
+      <<: *env
       TYPE: "FABRIC"
       VERSION: "1.21.1"
       INIT_MEMORY: "1G"  # a modded heap is bigger even when idle
@@ -220,8 +365,14 @@ services:
     image: itzg/minecraft-server:java21
     depends_on:
       cobblemon-kreatywny: *after
-    ports:
-      - "25569:25565"
+    networks:
+      servers:
+        ipv4_address: 172.30.0.16
+    labels:
+      <<: *lazymc
+      lazymc.group: "mysterious-island"
+      lazymc.server.address: "172.30.0.16:25565"
+      lazymc.port: "25569"
     environment:
       <<: *env
       VERSION: "1.21.4"
@@ -252,8 +403,14 @@ services:
     image: itzg/minecraft-server:latest
     depends_on:
       mysterious-island: *after
-    ports:
-      - "25571:25565"
+    networks:
+      servers:
+        ipv4_address: 172.30.0.17
+    labels:
+      <<: *lazymc
+      lazymc.group: "harry-potter"
+      lazymc.server.address: "172.30.0.17:25565"
+      lazymc.port: "25571"
     environment:
       <<: *env
       MAX_MEMORY: "2G"
@@ -268,6 +425,13 @@ services:
       # CurseForge file 2252040 (version 7, 92 MB). Downloaded only while
       # /data/harry-potter does not exist yet.
       WORLD: "https://mediafilez.forgecdn.net/files/2252/40/World%20of%20Harry%20Potter%20V.7.zip"
+      # Keep the world spawn's chunk (spawn 223 63 -2230) loaded. On 26.x a
+      # player who joins in adventure mode is placed without loading that
+      # chunk first; in an unloaded chunk nothing collides, so the player
+      # ends up at the bottom of the world, inside bedrock (README: Map
+      # servers). Must move with the world spawn.
+      RCON_CMDS_STARTUP: |-
+        forceload add 223 -2230
     volumes:
       - ${DATA_ROOT:-~/minecraft-data}/harry-potter:/data
 
@@ -282,8 +446,14 @@ services:
     image: itzg/minecraft-server:latest
     depends_on:
       harry-potter: *after
-    ports:
-      - "25572:25565"
+    networks:
+      servers:
+        ipv4_address: 172.30.0.18
+    labels:
+      <<: *lazymc
+      lazymc.group: "mapa-swiata"
+      lazymc.server.address: "172.30.0.18:25565"
+      lazymc.port: "25572"
     environment:
       <<: *env
       MAX_MEMORY: "2G"

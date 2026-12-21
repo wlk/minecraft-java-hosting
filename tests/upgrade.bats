@@ -8,12 +8,12 @@ setup() {
   export STUB_RUNNING="minecraft-przetrwanie pvp"
 }
 
-@test "stops, pulls, then starts all servers in that order" {
+@test "stops, pulls, then starts everything through up.sh" {
   run "$REPO_ROOT/scripts/upgrade.sh"
 
   [ "$status" -eq 0 ]
-  run grep -oE 'compose (stop|pull|up -d --wait)' "$STUB_LOG"
-  [ "$output" = $'compose stop\ncompose pull\ncompose up -d --wait' ]
+  run grep -oE 'compose (stop|pull|up -d --wait|up -d --no-deps --wait)' "$STUB_LOG"
+  [ "$output" = $'compose stop\ncompose pull\ncompose stop\ncompose up -d --wait\ncompose stop\ncompose up -d --no-deps --wait' ]
 }
 
 @test "refuses to upgrade while players are online" {
@@ -62,7 +62,7 @@ setup() {
   run "$REPO_ROOT/scripts/upgrade.sh"
 
   [ "$status" -eq 0 ]
-  assert_called "compose up -d --wait --wait-timeout 42"
+  assert_called "compose up -d --wait --wait-timeout 42 minecraft-przetrwanie pvp"
 }
 
 @test "rejects unknown arguments" {
