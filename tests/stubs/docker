@@ -13,19 +13,8 @@
 #   STUB_PULL_EXIT  exit code of `compose pull` (default 0)
 #   STUB_UP_EXIT    exit code of `compose up` for servers (default 0)
 #   STUB_PROXY_UP_EXIT  exit code of `compose up --no-deps` (the proxy, default 0)
-#   STUB_PS_IDS     container ids printed by `docker ps` (not `compose ps`)
-#   STUB_MOUNTS     mount sources printed by `docker inspect`
 echo "docker $*" >>"$STUB_LOG"
 
-if [[ "${1:-}" == ps ]]; then
-  # shellcheck disable=SC2086 # one id per word is intended
-  printf '%s\n' ${STUB_PS_IDS:-}
-  exit 0
-elif [[ "${1:-}" == inspect ]]; then
-  # shellcheck disable=SC2086 # one path per word is intended
-  printf '%s\n' ${STUB_MOUNTS:-}
-  exit 0
-fi
 [[ "${1:-}" == compose ]] || exit 0
 shift
 args="$*"
