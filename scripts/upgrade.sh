@@ -24,7 +24,9 @@ die() {
 }
 
 # Prints "<service>: <n> player(s) online" for each running server with players.
-# Servers that do not answer RCON (e.g. still starting) are skipped.
+# Servers that do not answer RCON (e.g. still starting) are skipped. A server
+# frozen by auto-pause has nobody online; the RCON connection wakes it, so it
+# can also react to the stop that follows.
 players_online() {
   local service output count
   while read -r service; do

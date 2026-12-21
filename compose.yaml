@@ -47,12 +47,27 @@ x-server: &server
 x-env: &env
   EULA: "TRUE"
   USE_AIKAR_FLAGS: "true"
-  # Six JVMs share one host, so don't pin every heap in RAM:
+  # Nine JVMs share one host, so don't pin every heap in RAM:
   # - Aikar's preset pre-touches the whole heap at boot; JVM_OPTS comes after
   #   the Aikar flags on the java command line, so this turns it back off.
   # - Periodic G1 GC every 5 min returns unused heap (down to INIT_MEMORY)
   #   to the OS when a server is idle.
   JVM_OPTS: "-XX:-AlwaysPreTouch -XX:G1PeriodicGCInterval=300000"
+  # The heap an idle server shrinks back to; it grows up to MAX_MEMORY
+  # (set per server) when players are on.
+  INIT_MEMORY: "512M"
+
+# Freeze an idle server's Java process (SIGSTOP) and wake it when a player
+# connects: no CPU while frozen, and the kernel can swap its memory out.
+# Only for servers older than 1.21.2; newer ones stop ticking by themselves
+# when empty (pause-when-empty-seconds). Merge with `<<: [*env, *autopause]`.
+x-autopause: &autopause
+  ENABLE_AUTOPAUSE: "true"
+  # A frozen process looks like one very long tick to the server watchdog,
+  # which would kill the server after it wakes.
+  MAX_TICK_TIME: "-1"
+  # Freeze 10 min after the last player leaves (image default: 1 h).
+  AUTOPAUSE_TIMEOUT_EST: "600"
 
 # Start after the named server is healthy. `required: false` means a server
 # that crashes or never gets healthy delays the chain instead of blocking it.
@@ -68,7 +83,6 @@ services:
       - "25565:25565"
     environment:
       <<: *env
-      INIT_MEMORY: "1G"
       MAX_MEMORY: "2G"
       MOTD: "Tryb przetrwania"
       MODE: "0"  # 0 = survival, 1 = creative, 2 = adventure
@@ -89,7 +103,6 @@ services:
       - "25566:25565"
     environment:
       <<: *env
-      INIT_MEMORY: "1G"
       MAX_MEMORY: "2G"
       MOTD: "Tryb kreatywny"
       MODE: "1"  # 0 = survival, 1 = creative, 2 = adventure
@@ -111,7 +124,6 @@ services:
       - "25570:25565"
     environment:
       <<: *env
-      INIT_MEMORY: "1G"
       MAX_MEMORY: "2G"
       MOTD: "Redstone"
       MODE: "1"  # 0 = survival, 1 = creative, 2 = adventure
@@ -133,7 +145,6 @@ services:
       - "25581:25565"
     environment:
       <<: *env
-      INIT_MEMORY: "1G"
       MAX_MEMORY: "2G"
       MOTD: "Tryb PvP"
       MODE: "0"  # 0 = survival, 1 = creative, 2 = adventure
@@ -160,10 +171,10 @@ services:
     ports:
       - "25567:25565"
     environment:
-      <<: *env
+      <<: [*env, *autopause]
       TYPE: "FABRIC"
       VERSION: "1.21.1"
-      INIT_MEMORY: "2G"
+      INIT_MEMORY: "1G"  # a modded heap is bigger even when idle
       MAX_MEMORY: "5G"
       MOTD: "Tryb przetrwania"
       MODE: "0"  # 0 = survival, 1 = creative, 2 = adventure
@@ -184,10 +195,10 @@ services:
     ports:
       - "25568:25565"
     environment:
-      <<: *env
+      <<: [*env, *autopause]
       TYPE: "FABRIC"
       VERSION: "1.21.1"
-      INIT_MEMORY: "2G"
+      INIT_MEMORY: "1G"  # a modded heap is bigger even when idle
       MAX_MEMORY: "5G"
       MOTD: "Tryb kreatywny"
       MODE: "1"  # 0 = survival, 1 = creative, 2 = adventure
@@ -214,7 +225,6 @@ services:
     environment:
       <<: *env
       VERSION: "1.21.4"
-      INIT_MEMORY: "1G"
       MAX_MEMORY: "2G"
       MOTD: "Tajemnicza wyspa"
       MODE: "2"  # 0 = survival, 1 = creative, 2 = adventure
@@ -246,7 +256,6 @@ services:
       - "25571:25565"
     environment:
       <<: *env
-      INIT_MEMORY: "1G"
       MAX_MEMORY: "2G"
       MOTD: "Swiat Harry'ego Pottera"
       MODE: "2"  # 0 = survival, 1 = creative, 2 = adventure
@@ -277,7 +286,6 @@ services:
       - "25572:25565"
     environment:
       <<: *env
-      INIT_MEMORY: "1G"
       MAX_MEMORY: "2G"
       MOTD: "Mapa Swiata"
       MODE: "1"  # 0 = survival, 1 = creative, 2 = adventure

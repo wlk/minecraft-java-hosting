@@ -106,15 +106,25 @@ Servers restart automatically after a crash (`restart: unless-stopped`).
 
 ## Tuning
 
-Shared settings live in the `x-server` and `x-env` anchors in `compose.yaml`:
+Shared settings live in the `x-server`, `x-env` and `x-autopause` anchors in `compose.yaml`. Most of the
+time only one or two servers have players, so idle servers are kept cheap:
 
-- **Memory**: heaps start small and grow (`INIT_MEMORY`/`MAX_MEMORY`: vanilla 1G→2G, Cobblemon 2G→5G)
+- **Memory**: heaps start small and grow (`INIT_MEMORY`/`MAX_MEMORY`: vanilla 512M→2G, Cobblemon 1G→5G)
   instead of reserving the max up front. All servers use Aikar's JVM flags, but with
   `-XX:-AlwaysPreTouch` so the whole heap is not pinned in RAM at boot, and
-  `-XX:G1PeriodicGCInterval=300000` so idle servers hand unused heap back to the OS. If a Cobblemon
-  server logs `OutOfMemoryError`, raise its `MAX_MEMORY`.
+  `-XX:G1PeriodicGCInterval=300000` so idle servers hand unused heap back to the OS, down to
+  `INIT_MEMORY`. If a server logs `OutOfMemoryError`, raise its `MAX_MEMORY`.
+- **Idle CPU**: Minecraft 1.21.2 and newer stop ticking by themselves 60 s after the last player
+  leaves (`pause-when-empty-seconds`), so idle vanilla servers use almost no CPU. The Cobblemon servers
+  run 1.21.1, so they use the image's [auto-pause](https://docker-minecraft-server.readthedocs.io/en/latest/misc/autopause-autostop/autopause/)
+  instead: 10 min after the last player leaves (10 min after start if nobody joins) the image saves the
+  world and freezes the Java process. While frozen the server uses no CPU and the kernel can swap its
+  memory out when other servers need RAM. A player connecting, or an RCON command such as `rcon-cli list`,
+  wakes it within a few seconds; the first join may take a little longer. `docker compose ps` shows a
+  frozen server as healthy, and `/data/.paused` exists while it is frozen.
 - **Shutdown**: 90 s (vanilla) / 2 min (Cobblemon) to save before Docker kills the container; the image
-  itself waits up to 60 s for the save.
+  itself waits up to 60 s for the save. A frozen Cobblemon server cannot react to the stop command, so it
+  is killed after that wait; its world was saved when it froze.
 - **Logs**: Docker logs rotate at 10 MB × 3 files per server.
 
 ## Game rules
