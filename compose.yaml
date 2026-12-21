@@ -235,7 +235,8 @@ services:
   # Minecraft 1.8: Hogwarts and its surroundings to explore, no quests.
   # Runs on the newest release like the other vanilla servers; the game
   # upgrades the old chunks as players load them. On first start the image
-  # unpacks the map zip named by WORLD into LEVEL (README: Adventure maps).
+  # downloads the map zip from WORLD and unpacks it into LEVEL
+  # (README: Adventure maps).
   harry-potter:
     <<: *server
     image: itzg/minecraft-server:latest
@@ -255,7 +256,8 @@ services:
       SPAWN_PROTECTION: "0"  # non-ops can use buttons and doors at spawn
       VIEW_DISTANCE: "12"
       LEVEL: "harry-potter"
-      # Used only while /data/harry-potter does not exist yet.
-      WORLD: "/data/harry-potter.zip"
+      # CurseForge file 2252040 (version 7, 92 MB). Downloaded only while
+      # /data/harry-potter does not exist yet.
+      WORLD: "https://mediafilez.forgecdn.net/files/2252/40/World%20of%20Harry%20Potter%20V.7.zip"
     volumes:
       - ${DATA_ROOT:-~/minecraft-data}/harry-potter:/data

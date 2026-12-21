@@ -158,10 +158,9 @@ server and delete the world dir; the next start unpacks the map again.
   `VERSION` is pinned to `1.21.4`, the version the map was saved in (`level.dat` DataVersion 4189): a
   server older than the world refuses to load it. To switch to another file of the map, change both
   `WORLD` and `VERSION`. If the map turns out to need mining or building, set `MODE: "0"`.
-- **`harry-potter`** is a build to explore (Hogwarts and its surroundings), not a quest map. Its zip is
-  not downloaded: get it from CurseForge (Java edition) and copy it to the host as
-  `~/minecraft-data/harry-potter/harry-potter.zip` before the first start. It runs on the newest release
-  like the other vanilla servers, on peaceful. The game upgrades the 1.8 chunks the first time a player
+- **`harry-potter`** is a build to explore (Hogwarts and its surroundings), not a quest map. `WORLD` is
+  the CurseForge CDN link to version 7 of the map (file 2252040), downloaded on first start (92 MB). It
+  runs on the newest release like the other vanilla servers, on peaceful. The game upgrades the 1.8 chunks the first time a player
   loads them, so the first walk through a new area can lag, and blocks or command blocks from 1.8 that no
   longer exist may be missing.
 
