@@ -7,7 +7,7 @@
 # Servers start one at a time: each waits until the previous one is healthy
 # (or has failed), so `docker compose up -d` never boots all JVMs at once.
 # Order: minecraft-przetrwanie -> minecraft-kreatywny -> redstone -> pvp
-#        -> cobblemon-przetrwanie -> cobblemon-kreatywny
+#        -> cobblemon-przetrwanie -> cobblemon-kreatywny -> mysterious-island
 #
 # Usage:
 #   docker compose up -d                       # start everything, in order
@@ -197,3 +197,35 @@ services:
       SEED: "363050407777632563"
     volumes:
       - ${DATA_ROOT:-~/minecraft-data}/cobblemon-kreatywny:/data
+
+  # Adventure map "The Mysterious Island" by Daniel_Boone_MC (Jules Verne).
+  # The world is not generated: on first start the image downloads the map zip
+  # from WORLD and unpacks it into LEVEL (README: Adventure map). Pinned to the
+  # version the map was saved in (level.dat DataVersion 4189), so
+  # ENABLE_COMMAND_BLOCK is still a server.properties key here.
+  mysterious-island:
+    <<: *server
+    image: itzg/minecraft-server:java21
+    depends_on:
+      cobblemon-kreatywny: *after
+    ports:
+      - "25569:25565"
+    environment:
+      <<: *env
+      VERSION: "1.21.4"
+      INIT_MEMORY: "1G"
+      MAX_MEMORY: "2G"
+      MOTD: "Tajemnicza wyspa"
+      MODE: "2"  # 0 = survival, 1 = creative, 2 = adventure
+      TZ: "Europe/Warsaw"
+      DIFFICULTY: "easy"  # the map ships on peaceful; its enemies need more
+      FORCE_GAMEMODE: "true"
+      ENABLE_COMMAND_BLOCK: "true"  # the map's checkpoints and events run on command blocks
+      SPAWN_PROTECTION: "0"  # non-ops can use buttons and doors at spawn
+      VIEW_DISTANCE: "10"
+      LEVEL: "mysterious-island"
+      # CurseForge file 6031578 ("cheat" variant, 406 MB). Downloaded only
+      # while /data/mysterious-island does not exist yet.
+      WORLD: "https://mediafilez.forgecdn.net/files/6031/578/the%20mysterious%20island%20cheat.zip"
+    volumes:
+      - ${DATA_ROOT:-~/minecraft-data}/mysterious-island:/data
