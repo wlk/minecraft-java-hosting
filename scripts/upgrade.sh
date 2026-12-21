@@ -8,7 +8,9 @@
 # they start. Servers with a pinned VERSION (Cobblemon, mysterious-island) keep it.
 #
 # Servers start again through up.sh: each is started once to check it boots,
-# then handed to the lazymc proxy asleep.
+# then handed to the lazymc proxy asleep. Finally the images that pulls left
+# untagged (dangling) are deleted; Docker never deletes an image a container
+# still uses.
 #
 # Usage: scripts/upgrade.sh [--force]
 #   --force  upgrade even when players are online
@@ -73,6 +75,9 @@ main() {
   if ! scripts/up.sh; then
     die "servers did not all come back; see the errors above"
   fi
+
+  echo "==> Removing old images"
+  docker image prune -f || echo "warning: could not remove old images; run \`docker image prune\`" >&2
 
   if [[ "$pull_failed" -ne 0 ]]; then
     die "image pull failed; servers were restarted on their previous images"
