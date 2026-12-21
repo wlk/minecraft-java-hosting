@@ -16,7 +16,7 @@ Listed in start order (see [Staggered start](#staggered-start)).
 | `pvp`                   | 25581     | Vanilla, PvP on           | survival  |
 | `cobblemon-przetrwanie` | 25567     | Fabric 1.21.1 + Cobblemon | survival  |
 | `cobblemon-kreatywny`   | 25568     | Fabric 1.21.1 + Cobblemon | creative  |
-| `mysterious-island`     | 25569     | Vanilla 1.21.3, map       | adventure |
+| `mysterious-island`     | 25569     | Vanilla 1.21.4, map       | adventure |
 
 Monsters do not spawn on `minecraft-kreatywny` and `redstone` (see [Game rules](#game-rules)).
 
@@ -60,7 +60,7 @@ remote user's home). The host has no GitHub access, so this is how files get the
 4. `docker compose up -d --wait`, which starts servers one by one and waits until they are healthy
 
 Vanilla servers have no pinned `VERSION`, so they also pick up the newest Minecraft release on start.
-The Cobblemon servers stay on `1.21.1` and `mysterious-island` on `1.21.3`, the version its map was made for.
+The Cobblemon servers stay on `1.21.1` and `mysterious-island` on `1.21.4`, the version its map was saved in.
 
 ## Staggered start
 
@@ -133,7 +133,7 @@ Each line is one console command, so a `#` comment inside the block would be sen
 the live value with `docker compose exec redstone rcon-cli gamerule spawn_monsters`. Before relying on
 another `server.properties` env var on the vanilla servers, check that the key still exists in the
 [server.properties reference](https://minecraft.wiki/w/Server.properties). The Cobblemon servers run
-1.21.1 and `mysterious-island` runs 1.21.3, so for them those settings are still `server.properties` keys.
+1.21.1 and `mysterious-island` runs 1.21.4, so for them those settings are still `server.properties` keys.
 
 Turning `spawn_monsters` off stops new spawns only. Hostile mobs already in the world despawn once no
 player is near, except named mobs and mobs holding picked-up items, which have to be killed.
@@ -142,20 +142,17 @@ player is near, except named mobs and mobs holding picked-up items, which have t
 
 `mysterious-island` runs the adventure map
 [The Mysterious Island](https://www.curseforge.com/minecraft/worlds/the-mysterious-island) by Daniel_Boone_MC
-instead of a generated world. The map is not in this repo; install it once on the host:
+instead of a generated world, in adventure mode: players can use buttons, doors and levers but not break
+or place blocks.
 
-1. Download the map zip from CurseForge (Java edition, a 1.21.x file; the "cheats" variants make no
-   difference on a server).
-2. Copy it to the host as `~/minecraft-data/mysterious-island/mysterious-island.zip`.
-3. `scripts/deploy.sh --apply`, or on the host `docker compose up -d --no-deps mysterious-island`.
+`WORLD` is the direct CurseForge CDN link to the map zip (file 6031578, the "cheat" variant; cheats make
+no difference on a server). On first start the image downloads it (406 MB) and unpacks it into
+`/data/mysterious-island` (`LEVEL`); after that `WORLD` is ignored. To start the map over, stop the
+server and delete the world dir; the next start downloads it again.
 
-On first start the image unpacks the zip (`WORLD`) into `/data/mysterious-island` (`LEVEL`); after that
-the zip is ignored and can be deleted. To start the map over, stop the server and delete the world dir;
-the next start unpacks the zip again.
-
-If the server refuses the world because it was saved in a newer Minecraft version, raise `VERSION` to
-the map file's version. Players are forced into adventure mode: they can use buttons, doors and levers
-but not break or place blocks. If the map turns out to need mining or building, set `MODE: "0"`.
+`VERSION` is pinned to `1.21.4`, the version the map was saved in (`level.dat` DataVersion 4189): a
+server older than the world refuses to load it. To switch to another file of the map, change both
+`WORLD` and `VERSION`. If the map turns out to need mining or building, set `MODE: "0"`.
 
 ## Adding a server
 
