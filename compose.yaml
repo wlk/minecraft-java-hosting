@@ -86,6 +86,15 @@ x-lazymc: &lazymc
   lazymc.motd.sleeping: "Serwer śpi. Dołącz, żeby go obudzić."
   lazymc.motd.starting: "Serwer się uruchamia..."
   lazymc.motd.stopping: "Serwer się wyłącza..."
+  # Shown (in red) in the server list in place of the version until a
+  # server has been woken once since the proxy started; after that lazymc
+  # shows the real version. The proxy also compares this to 1.20.3 to
+  # choose lazymc 0.2.11 or lazymc-legacy 0.2.10 (which breaks 1.20.3+
+  # clients). Its version-compare 0.2.1 rejects text with no number, so
+  # plain "Śpi" means legacy; here "100" lines up against "3" in 1.20.3
+  # and keeps 0.2.11. After changing this, check the proxy's generated
+  # configs (RUST_LOG=debug on lazymc) say version = "0.2.11".
+  lazymc.public.version: "Śpi na 100%"
 
 # Start after the named server is healthy. `required: false` means a server
 # that crashes or never gets healthy delays the chain instead of blocking it.

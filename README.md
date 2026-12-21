@@ -114,8 +114,10 @@ every server's host port and forwards players to the server:
 - **Sleep**: 15 min after the last player leaves (30 min for Cobblemon, which starts slowly) the proxy
   stops the server's container (`docker stop`, so the world is saved). A sleeping server uses no CPU or
   RAM; `docker compose ps -a` shows it as exited, and the multiplayer screen shows
-  "Serwer śpi. Dołącz, żeby go obudzić." Until a server has been woken once since the proxy started, that
-  screen shows lazymc's default version (1.20.3) for it; joining works anyway.
+  "Serwer śpi. Dołącz, żeby go obudzić." Until a server has been woken once since the proxy started, it
+  also shows "Śpi na 100%" in red where the version goes (`lazymc.public.version`); after that, the real
+  version. Joining works either way. That label must contain a number (see the comment in `compose.yaml`),
+  or the proxy falls back to an old lazymc build that breaks current clients.
 - **Wake**: joining a sleeping server starts it; just opening the multiplayer screen does not. The proxy
   holds the player for up to 25 s and lets them in if the server is up by then. Otherwise it kicks them
   with "Serwer się uruchamia. Spróbuj ponownie za minutę." and they join again a bit later. Cobblemon
