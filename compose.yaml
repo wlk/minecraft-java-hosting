@@ -290,5 +290,11 @@ services:
       # CurseForge file 5508877 (146 MB). Downloaded only while
       # /data/mapa-swiata does not exist yet.
       WORLD: "https://mediafilez.forgecdn.net/files/5508/877/earth.zip"
+      # The map covers x -2560..2560, z -1024..1024 and is void beyond.
+      # The border is square, so it fits east-west and leaves void north
+      # and south.
+      RCON_CMDS_STARTUP: |-
+        worldborder center 0 0
+        worldborder set 5120
     volumes:
       - ${DATA_ROOT:-~/minecraft-data}/mapa-swiata:/data

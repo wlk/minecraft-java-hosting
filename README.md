@@ -168,7 +168,8 @@ server and delete the world dir; the next start unpacks the map again.
 - **`mapa-swiata`** ("Mapa Świata") is the Earth as a Minecraft world. `WORLD` is the CurseForge CDN link
   to the map (file 5508877), downloaded on first start (146 MB). It is in creative, the map's own default,
   so players can fly across it and build on it, on peaceful. It runs on the newest release; the 1.19.2
-  chunks are upgraded as players load them.
+  chunks are upgraded as players load them. The map is 5120 × 2048 blocks around 0,0 with empty void
+  beyond; a 5120-block world border (set on every start) keeps players over the map east-west.
 
 ## Adding a server
 
