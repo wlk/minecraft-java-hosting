@@ -126,6 +126,12 @@ services:
     read_only: true
     tmpfs:
       - /app  # health status and generated lazymc configs
+      # Default lazymc.server.directory: lazymc runs its start command
+      # there, so it must exist. Left empty on purpose: no server data is
+      # mounted, since lazymc would only read banned-ips.json and
+      # whitelist.json (neither useful behind the proxy) and
+      # server.properties holds the RCON password.
+      - /server
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
@@ -144,17 +150,6 @@ services:
       - "25569:25569"  # mysterious-island
       - "25571:25571"  # harry-potter
       - "25572:25572"  # mapa-swiata
-    volumes:
-      # Server data, read-only (lazymc.server.directory).
-      - ${DATA_ROOT:-~/minecraft-data}/minecraft-przetrwanie:/server/minecraft-przetrwanie:ro
-      - ${DATA_ROOT:-~/minecraft-data}/minecraft-kreatywny:/server/minecraft-kreatywny:ro
-      - ${DATA_ROOT:-~/minecraft-data}/redstone:/server/redstone:ro
-      - ${DATA_ROOT:-~/minecraft-data}/pvp:/server/pvp:ro
-      - ${DATA_ROOT:-~/minecraft-data}/cobblemon-przetrwanie:/server/cobblemon-przetrwanie:ro
-      - ${DATA_ROOT:-~/minecraft-data}/cobblemon-kreatywny:/server/cobblemon-kreatywny:ro
-      - ${DATA_ROOT:-~/minecraft-data}/mysterious-island:/server/mysterious-island:ro
-      - ${DATA_ROOT:-~/minecraft-data}/harry-potter:/server/harry-potter:ro
-      - ${DATA_ROOT:-~/minecraft-data}/mapa-swiata:/server/mapa-swiata:ro
 
   # Docker API filter for the proxy (CetusGuard): it may list, start and stop
   # containers and nothing else, so a compromised proxy cannot create
@@ -169,12 +164,20 @@ services:
     environment:
       CETUSGUARD_BACKEND_ADDR: "unix:///var/run/docker.sock"
       CETUSGUARD_FRONTEND_ADDR: "tcp://:2375"
-      # Besides these, CetusGuard allows its built-in read-only
-      # /_ping, /version and /info.
+      # Exactly the requests lazymc-docker-proxy v2.8.0 sends; recheck them
+      # when bumping its image (CETUSGUARD_LOG_LEVEL: "7" logs requests).
+      # Start and stop need a full container ID, and the proxy can only list
+      # containers labelled for lazymc, so it cannot touch any other
+      # container. CetusGuard also allows /_ping, /version and /info.
+      # yamllint disable rule:line-length
       CETUSGUARD_RULES: |-
-        GET %API_PREFIX_CONTAINERS%/json
-        POST %API_PREFIX_CONTAINERS%/%CONTAINER_ID_OR_NAME%/start
-        POST %API_PREFIX_CONTAINERS%/%CONTAINER_ID_OR_NAME%/stop
+        ! List lazymc's containers: all, or one group by status (either key order)
+        GET %API_PREFIX_CONTAINERS%/json\?all=true&filters=%7B%22label%22%3A%5B%22lazymc\.enabled%3Dtrue%22%5D%7D&size=false
+        GET %API_PREFIX_CONTAINERS%/json\?all=true&filters=%7B%22label%22%3A%5B%22lazymc\.group%3D[a-z0-9-]+%22%5D%2C%22status%22%3A%5B%22(?:running|exited)%22%5D%7D&size=false
+        GET %API_PREFIX_CONTAINERS%/json\?all=true&filters=%7B%22status%22%3A%5B%22(?:running|exited)%22%5D%2C%22label%22%3A%5B%22lazymc\.group%3D[a-z0-9-]+%22%5D%7D&size=false
+        ! Start or stop a container by full ID
+        POST %API_PREFIX_CONTAINERS%/[0-9a-f]{64}/(?:start|stop)
+      # yamllint enable rule:line-length
     networks:
       - docker-api
     volumes:
@@ -191,7 +194,6 @@ services:
       lazymc.group: "minecraft-przetrwanie"
       lazymc.server.address: "172.30.0.10:25565"
       lazymc.port: "25565"
-      lazymc.server.directory: "/server/minecraft-przetrwanie"
     environment:
       <<: *env
       MAX_MEMORY: "2G"
@@ -218,7 +220,6 @@ services:
       lazymc.group: "minecraft-kreatywny"
       lazymc.server.address: "172.30.0.11:25565"
       lazymc.port: "25566"
-      lazymc.server.directory: "/server/minecraft-kreatywny"
     environment:
       <<: *env
       MAX_MEMORY: "2G"
@@ -246,7 +247,6 @@ services:
       lazymc.group: "redstone"
       lazymc.server.address: "172.30.0.12:25565"
       lazymc.port: "25570"
-      lazymc.server.directory: "/server/redstone"
     environment:
       <<: *env
       MAX_MEMORY: "2G"
@@ -274,7 +274,6 @@ services:
       lazymc.group: "pvp"
       lazymc.server.address: "172.30.0.13:25565"
       lazymc.port: "25581"
-      lazymc.server.directory: "/server/pvp"
     environment:
       <<: *env
       MAX_MEMORY: "2G"
@@ -308,7 +307,6 @@ services:
       lazymc.group: "cobblemon-przetrwanie"
       lazymc.server.address: "172.30.0.14:25565"
       lazymc.port: "25567"
-      lazymc.server.directory: "/server/cobblemon-przetrwanie"
       lazymc.time.sleep_after: "1800"  # starts slowly: sleep later
     environment:
       <<: *env
@@ -340,7 +338,6 @@ services:
       lazymc.group: "cobblemon-kreatywny"
       lazymc.server.address: "172.30.0.15:25565"
       lazymc.port: "25568"
-      lazymc.server.directory: "/server/cobblemon-kreatywny"
       lazymc.time.sleep_after: "1800"  # starts slowly: sleep later
     environment:
       <<: *env
@@ -376,7 +373,6 @@ services:
       lazymc.group: "mysterious-island"
       lazymc.server.address: "172.30.0.16:25565"
       lazymc.port: "25569"
-      lazymc.server.directory: "/server/mysterious-island"
     environment:
       <<: *env
       VERSION: "1.21.4"
@@ -415,7 +411,6 @@ services:
       lazymc.group: "harry-potter"
       lazymc.server.address: "172.30.0.17:25565"
       lazymc.port: "25571"
-      lazymc.server.directory: "/server/harry-potter"
     environment:
       <<: *env
       MAX_MEMORY: "2G"
@@ -459,7 +454,6 @@ services:
       lazymc.group: "mapa-swiata"
       lazymc.server.address: "172.30.0.18:25565"
       lazymc.port: "25572"
-      lazymc.server.directory: "/server/mapa-swiata"
     environment:
       <<: *env
       MAX_MEMORY: "2G"

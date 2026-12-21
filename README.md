@@ -132,16 +132,18 @@ every server's host port and forwards players to the server:
 - **Fixed addresses**: the proxy keeps the address it was configured with, so every server has a fixed
   IP on the `servers` network (172.30.0.0/24) and `lazymc.server.address` points at it.
 - **Player IPs**: servers see every player as coming from the proxy (172.30.0.2); the real addresses are
-  in `docker compose logs lazymc`. Never run `ban-ip <player>`: it bans the proxy's address and locks
-  everyone out. Ban by name (`ban <player>`), or `ban-ip <address>` with a real address: the proxy reads
-  each server's `banned-ips.json` and turns those addresses away.
+  in `docker compose logs lazymc`. Ban by name (`ban <player>`). Never run `ban-ip`: the server only
+  sees the proxy's address, so it either bans nobody or, for `ban-ip <player>`, locks everyone out.
 - **Docker access**: the proxy reaches Docker only through `docker-api`, a
-  [CetusGuard](https://github.com/hectorm/cetusguard) filter that allows listing, starting and stopping
-  containers and denies everything else (creating containers, exec, images, volumes). Only the proxy can
-  reach it: the `docker-api` network is internal. So a bug in the proxy, which parses traffic from every
-  player, cannot be turned into root on the host. The proxy also runs with a read-only root filesystem
-  and no Linux capabilities. Both images are pinned by digest, so `upgrade.sh` does not move them; bump
-  them by hand.
+  [CetusGuard](https://github.com/hectorm/cetusguard) filter that allows exactly the requests the proxy
+  sends: list the containers labelled for lazymc, and start or stop a container by its full ID. Everything
+  else is denied (other listings, creating containers, exec, images, volumes). Only the proxy can reach
+  it: the `docker-api` network is internal. So a bug in the proxy, which parses traffic from every
+  player, cannot be turned into root on the host or into control of other containers. The proxy also
+  runs with a read-only root filesystem and no Linux capabilities, and no server data is mounted into it
+  (`server.properties` holds the RCON password). Both images are pinned by digest, so `upgrade.sh` does
+  not move them. When bumping the proxy, check its requests still pass (`docker compose logs docker-api`
+  shows each denied request).
 - **Proxy and filter start order**: when the host boots after a power loss, Docker may start the proxy
   before `docker-api`. The proxy then crashes and restarts until the filter is up (a few seconds).
 
@@ -244,10 +246,9 @@ server and delete the world dir; the next start unpacks the map again.
 2. Mount `${DATA_ROOT:-~/minecraft-data}/<service>:/data` and add it to the end of the start chain
    (`depends_on: {<last-service>: *after}`).
 3. Give it an unused IP on the `servers` network and its `lazymc.*` labels (`<<: *lazymc`, plus group,
-   address, port and directory). On the `lazymc` service, publish the port and mount the data directory
-   read-only at `/server/<service>`.
-4. `scripts/check-compose.sh` catches duplicate ports, data dirs and IPs, and proxy ports the proxy does
-   not publish; then `scripts/deploy.sh --apply`.
+   address and port). On the `lazymc` service, publish the port.
+4. `scripts/check-compose.sh` catches duplicate ports, data dirs and IPs, addresses that do not match the
+   IP, and proxy ports the proxy does not publish; then `scripts/deploy.sh --apply`.
 
 ## Migrating from the old per-directory layout
 
