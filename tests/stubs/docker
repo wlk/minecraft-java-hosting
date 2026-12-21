@@ -13,8 +13,12 @@
 #   STUB_PULL_EXIT  exit code of `compose pull` (default 0)
 #   STUB_UP_EXIT    exit code of `compose up` for servers (default 0)
 #   STUB_PROXY_UP_EXIT  exit code of `compose up --no-deps` (the proxy, default 0)
+#   STUB_PRUNE_EXIT exit code of `image prune` (default 0)
 echo "docker $*" >>"$STUB_LOG"
 
+if [[ "${1:-} ${2:-}" == "image prune" ]]; then
+  exit "${STUB_PRUNE_EXIT:-0}"
+fi
 [[ "${1:-}" == compose ]] || exit 0
 shift
 args="$*"

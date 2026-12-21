@@ -63,6 +63,8 @@ remote user's home). The host has no GitHub access, so this is how files get the
 3. `docker compose pull`; if this fails the servers still come back on their old images
 4. `scripts/up.sh`, which starts the servers one by one, waits until they are healthy, then puts them to
    sleep and starts the proxy (see [Starting the stack](#starting-the-stack))
+5. `docker image prune -f`: deletes the old images the pull left untagged (about 0.9 GB per server image
+   per upgrade otherwise); a failure here only warns
 
 Vanilla servers have no pinned `VERSION`, so they also pick up the newest Minecraft release on start.
 The Cobblemon servers stay on `1.21.1` and `mysterious-island` on `1.21.4`, the version its map was saved in.

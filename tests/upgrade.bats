@@ -16,6 +16,23 @@ setup() {
   [ "$output" = $'compose stop\ncompose pull\ncompose stop\ncompose up -d --wait\ncompose stop\ncompose up -d --no-deps --wait' ]
 }
 
+@test "removes dangling images once the servers are back" {
+  run "$REPO_ROOT/scripts/upgrade.sh"
+
+  [ "$status" -eq 0 ]
+  run grep -oE 'compose up -d --no-deps --wait|image prune -f' "$STUB_LOG"
+  [ "$output" = $'compose up -d --no-deps --wait\nimage prune -f' ]
+}
+
+@test "still succeeds when removing old images fails" {
+  export STUB_PRUNE_EXIT=1
+
+  run "$REPO_ROOT/scripts/upgrade.sh"
+
+  [ "$status" -eq 0 ]
+  assert_output_contains "warning: could not remove old images"
+}
+
 @test "refuses to upgrade while players are online" {
   export STUB_PLAYERS=2
 
@@ -54,6 +71,7 @@ setup() {
 
   [ "$status" -eq 1 ]
   assert_output_contains "did not all become healthy"
+  refute_called "image prune"
 }
 
 @test "passes the wait timeout to compose" {
