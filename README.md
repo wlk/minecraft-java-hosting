@@ -67,6 +67,11 @@ remote user's home). The host has no GitHub access, so this is how files get the
 Vanilla servers have no pinned `VERSION`, so they also pick up the newest Minecraft release on start.
 The Cobblemon servers stay on `1.21.1` and `mysterious-island` on `1.21.4`, the version its map was saved in.
 
+Cobblemon itself is pinned to `1.8.4` (`MODRINTH_PROJECTS: "cobblemon:1.8.4F"`), because players' clients must
+run the same version. To move to a newer release, change the pin on both Cobblemon servers (version numbers
+are on [Modrinth](https://modrinth.com/mod/cobblemon/versions); `F` is the Fabric build), deploy, and update the
+players' clients at the same time. Fabric API is a dependency and still follows the newest release for 1.21.1.
+
 ## Starting the stack
 
 Start everything with [`scripts/up.sh`](scripts/up.sh) (`scripts/deploy.sh --apply` runs it on the host):

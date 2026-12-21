@@ -325,7 +325,9 @@ services:
       MAX_MEMORY: "5G"
       MOTD: "Tryb przetrwania"
       MODE: "0"  # 0 = survival, 1 = creative, 2 = adventure
-      MODRINTH_PROJECTS: "cobblemon"
+      # Pinned: players' clients need the same Cobblemon version, and an
+      # unpinned project updates itself on every start (every wake).
+      MODRINTH_PROJECTS: "cobblemon:1.8.4F"
       MODRINTH_DOWNLOAD_DEPENDENCIES: "required"
       # Only used when generating a new world.
       # Previous seed: -5672066340366196282
@@ -356,7 +358,9 @@ services:
       MAX_MEMORY: "5G"
       MOTD: "Tryb kreatywny"
       MODE: "1"  # 0 = survival, 1 = creative, 2 = adventure
-      MODRINTH_PROJECTS: "cobblemon"
+      # Pinned: players' clients need the same Cobblemon version, and an
+      # unpinned project updates itself on every start (every wake).
+      MODRINTH_PROJECTS: "cobblemon:1.8.4F"
       MODRINTH_DOWNLOAD_DEPENDENCIES: "required"
       # Only used when generating a new world.
       # Previous seed: -5672066340366196282
