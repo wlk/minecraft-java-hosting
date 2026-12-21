@@ -18,6 +18,7 @@ Listed in start order (see [Staggered start](#staggered-start)).
 | `cobblemon-kreatywny`   | 25568     | Fabric 1.21.1 + Cobblemon | creative  |
 | `mysterious-island`     | 25569     | Vanilla 1.21.4, map       | adventure |
 | `harry-potter`          | 25571     | Vanilla, map              | adventure |
+| `mapa-swiata`           | 25572     | Vanilla, map              | creative  |
 
 Monsters do not spawn on `minecraft-kreatywny` and `redstone` (see [Game rules](#game-rules)).
 
@@ -65,7 +66,7 @@ The Cobblemon servers stay on `1.21.1` and `mysterious-island` on `1.21.4`, the 
 
 ## Staggered start
 
-Starting eight JVMs at once overloads the host, so servers start one at a time:
+Starting nine JVMs at once overloads the host, so servers start one at a time:
 
 - **`docker compose up -d`**: each service `depends_on` the previous one with
   `condition: service_healthy`, so it starts only after the previous server is up. `required: false`
@@ -139,15 +140,16 @@ another `server.properties` env var on the vanilla servers, check that the key s
 Turning `spawn_monsters` off stops new spawns only. Hostile mobs already in the world despawn once no
 player is near, except named mobs and mobs holding picked-up items, which have to be killed.
 
-## Adventure maps
+## Map servers
 
-Two servers run a downloaded map instead of a generated world, in adventure mode: players can use
-buttons, doors and levers but not break or place blocks.
+Three servers run a downloaded map instead of a generated world. `mysterious-island` and `harry-potter`
+are in adventure mode: players can use buttons, doors and levers but not break or place blocks.
 
 | Service             | Map                                                                                                           | Saved in |
 | ------------------- | ------------------------------------------------------------------------------------------------------------- | -------- |
 | `mysterious-island` | [The Mysterious Island](https://www.curseforge.com/minecraft/worlds/the-mysterious-island) by Daniel_Boone_MC | 1.21.4   |
 | `harry-potter`      | [The World of Harry Potter](https://www.curseforge.com/minecraft/worlds/the-world-of-harry-potter)            | 1.8      |
+| `mapa-swiata`       | [Earth Map World](https://www.curseforge.com/minecraft/worlds/earth-map-world)                                | 1.19.2   |
 
 `WORLD` names the map zip: a URL or a path inside the container. On first start the image fetches it and
 unpacks it into `/data/<service>` (`LEVEL`); after that `WORLD` is ignored. To start a map over, stop the
@@ -163,6 +165,10 @@ server and delete the world dir; the next start unpacks the map again.
   runs on the newest release like the other vanilla servers, on peaceful. The game upgrades the 1.8 chunks the first time a player
   loads them, so the first walk through a new area can lag, and blocks or command blocks from 1.8 that no
   longer exist may be missing.
+- **`mapa-swiata`** ("Mapa Świata") is the Earth as a Minecraft world. `WORLD` is the CurseForge CDN link
+  to the map (file 5508877), downloaded on first start (146 MB). It is in creative, the map's own default,
+  so players can fly across it and build on it, on peaceful. It runs on the newest release; the 1.19.2
+  chunks are upgraded as players load them.
 
 ## Adding a server
 
