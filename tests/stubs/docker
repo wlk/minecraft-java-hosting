@@ -5,14 +5,15 @@
 # Knobs:
 #   STUB_RUNNING    services printed by `compose ps --services --status running`
 #   STUB_SERVICES   services printed by `compose config --services`
-#                   (default: minecraft-przetrwanie pvp docker-api lazymc)
+#                   (default: minecraft-przetrwanie pvp docker-api packs lazymc)
 #   STUB_CONFIG_EXIT    exit code of `compose config --services` (default 0)
 #   STUB_CREATED    services printed by `compose ps -a --status created`
 #   STUB_SERVERS_STOP_EXIT  exit code of `compose stop` for anything but the proxy (default 0)
 #   STUB_PLAYERS    player count reported by `rcon-cli list` (default 0)
 #   STUB_PULL_EXIT  exit code of `compose pull` (default 0)
 #   STUB_UP_EXIT    exit code of `compose up` for servers (default 0)
-#   STUB_PROXY_UP_EXIT  exit code of `compose up --no-deps` (the proxy, default 0)
+#   STUB_UP_FAIL    one server whose `compose up` fails (exit 1)
+#   STUB_PROXY_UP_EXIT  exit code of `compose up` that starts the proxy (default 0)
 #   STUB_PRUNE_EXIT exit code of `image prune` (default 0)
 echo "docker $*" >>"$STUB_LOG"
 
@@ -27,7 +28,7 @@ if [[ "$args" == "config --format json" ]]; then
   echo '{"services":{}}'
 elif [[ "$args" == "config --services" ]]; then
   # shellcheck disable=SC2086 # one service per word is intended
-  printf '%s\n' ${STUB_SERVICES:-minecraft-przetrwanie pvp docker-api lazymc}
+  printf '%s\n' ${STUB_SERVICES:-minecraft-przetrwanie pvp docker-api packs lazymc}
   exit "${STUB_CONFIG_EXIT:-0}"
 elif [[ "$args" == "ps -a --status created --format {{.Service}}" ]]; then
   # shellcheck disable=SC2086 # one service per word is intended
@@ -41,9 +42,10 @@ elif [[ "$args" == *"rcon-cli list"* ]]; then
   echo "There are ${STUB_PLAYERS:-0} of a max of 20 players online: "
 elif [[ "$args" == pull* ]]; then
   exit "${STUB_PULL_EXIT:-0}"
-elif [[ "$args" == up*--no-deps* ]]; then
+elif [[ "$args" == up*lazymc* ]]; then
   exit "${STUB_PROXY_UP_EXIT:-0}"
 elif [[ "$args" == up* ]]; then
+  [[ -n "${STUB_UP_FAIL:-}" && "$args" == *" $STUB_UP_FAIL" ]] && exit 1
   exit "${STUB_UP_EXIT:-0}"
 fi
 exit 0

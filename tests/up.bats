@@ -7,23 +7,22 @@ setup() {
   setup_stubs
 }
 
-@test "stops the proxy, starts and stops the servers, then starts the proxy" {
-  run "$REPO_ROOT/scripts/up.sh"
-
-  [ "$status" -eq 0 ]
-  run grep -oE 'compose (stop|up)( -d)?( --no-deps)?( --wait)?' "$STUB_LOG"
-  [ "$output" = $'compose stop\ncompose up -d --wait\ncompose stop\ncompose up -d --no-deps --wait' ]
+# The compose calls up.sh made, in order, without config/ps queries.
+compose_calls() {
+  grep -oE 'compose (stop|up) .*' "$STUB_LOG"
 }
 
-@test "starts every server, but not the proxy or its Docker API filter, in the server step" {
+@test "boots each server alone, then stops it, then starts the proxy" {
   run "$REPO_ROOT/scripts/up.sh"
 
   [ "$status" -eq 0 ]
-  assert_called "compose stop lazymc"
-  assert_called "compose up -d --wait --wait-timeout 1800 minecraft-przetrwanie pvp"
-  assert_called "compose stop minecraft-przetrwanie pvp"
-  assert_called "compose up -d --no-deps --wait --wait-timeout 1800 docker-api lazymc"
-  refute_called "minecraft-przetrwanie pvp docker-api"
+  run compose_calls
+  [ "$output" = "compose stop lazymc
+compose up -d --no-deps --wait --wait-timeout 1800 minecraft-przetrwanie
+compose stop minecraft-przetrwanie
+compose up -d --no-deps --wait --wait-timeout 1800 pvp
+compose stop pvp
+compose up -d --no-deps --wait --wait-timeout 1800 docker-api packs lazymc" ]
 }
 
 @test "passes the wait timeout to compose" {
@@ -32,18 +31,20 @@ setup() {
   run "$REPO_ROOT/scripts/up.sh"
 
   [ "$status" -eq 0 ]
-  assert_called "compose up -d --wait --wait-timeout 42 minecraft-przetrwanie pvp"
-  assert_called "--no-deps --wait --wait-timeout 42 docker-api lazymc"
+  assert_called "compose up -d --no-deps --wait --wait-timeout 42 pvp"
+  assert_called "compose up -d --no-deps --wait --wait-timeout 42 docker-api packs lazymc"
 }
 
-@test "still starts the proxy when servers do not become healthy, then exits 2" {
-  export STUB_UP_EXIT=1
+@test "keeps going when one server does not become healthy, then exits 2" {
+  export STUB_UP_FAIL=minecraft-przetrwanie
 
   run "$REPO_ROOT/scripts/up.sh"
 
   [ "$status" -eq 2 ]
-  assert_called "compose up -d --no-deps --wait --wait-timeout 1800 docker-api lazymc"
-  assert_output_contains "did not all become healthy"
+  assert_called "compose stop minecraft-przetrwanie"
+  assert_called "compose up -d --no-deps --wait --wait-timeout 1800 pvp"
+  assert_called "compose up -d --no-deps --wait --wait-timeout 1800 docker-api packs lazymc"
+  assert_output_contains "did not become healthy: minecraft-przetrwanie"
 }
 
 @test "still starts the proxy when servers cannot be stopped, then exits 2" {
@@ -52,12 +53,12 @@ setup() {
   run "$REPO_ROOT/scripts/up.sh"
 
   [ "$status" -eq 2 ]
-  assert_called "compose up -d --no-deps --wait --wait-timeout 1800 docker-api lazymc"
-  assert_output_contains "could not stop all servers"
+  assert_called "compose up -d --no-deps --wait --wait-timeout 1800 docker-api packs lazymc"
+  assert_output_contains "could not stop: minecraft-przetrwanie pvp"
 }
 
 @test "reports servers that never started, which the proxy cannot wake" {
-  export STUB_UP_EXIT=1 STUB_CREATED="pvp"
+  export STUB_CREATED="pvp"
 
   run "$REPO_ROOT/scripts/up.sh"
 
@@ -65,13 +66,13 @@ setup() {
   assert_output_contains "never started: pvp"
 }
 
-@test "fails with exit 1 when the proxy does not become healthy" {
+@test "fails with exit 1 when the proxy or a support service does not become healthy" {
   export STUB_PROXY_UP_EXIT=1
 
   run "$REPO_ROOT/scripts/up.sh"
 
   [ "$status" -eq 1 ]
-  assert_output_contains "proxy did not become healthy"
+  assert_output_contains "the proxy or its support services did not become healthy"
 }
 
 @test "fails before touching anything when compose.yaml does not render" {
@@ -85,7 +86,7 @@ setup() {
 }
 
 @test "fails when compose.yaml has no servers" {
-  export STUB_SERVICES="docker-api lazymc"
+  export STUB_SERVICES="docker-api packs lazymc"
 
   run "$REPO_ROOT/scripts/up.sh"
 

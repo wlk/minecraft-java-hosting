@@ -14,7 +14,9 @@
 # plain `docker compose up -d` (see that script for why).
 # Order: minecraft-przetrwanie -> minecraft-kreatywny -> redstone -> pvp
 #        -> cobblemon-przetrwanie -> cobblemon-kreatywny -> mysterious-island
-#        -> harry-potter -> mapa-swiata -> lazymc (with docker-api)
+#        -> harry-potter -> mapa-swiata -> parkour-spiral -> parkour-paradise
+#        -> sprint-racer -> voxel-park -> oneblock
+#        -> lazymc (with docker-api and packs)
 #
 # Usage:
 #   scripts/up.sh                              # start everything, servers asleep
@@ -58,7 +60,7 @@ x-server: &server
 x-env: &env
   EULA: "TRUE"
   USE_AIKAR_FLAGS: "true"
-  # Nine JVMs share one host, so don't pin every heap in RAM:
+  # Many JVMs share one host, so don't pin every heap in RAM:
   # - Aikar's preset pre-touches the whole heap at boot; JVM_OPTS comes after
   #   the Aikar flags on the java command line, so this turns it back off.
   # - Periodic G1 GC every 5 min returns unused heap (down to INIT_MEMORY)
@@ -70,7 +72,7 @@ x-env: &env
 
 # lazymc settings shared by every server, read by the proxy from the server
 # container's labels. Merge into a server's labels with `<<: *lazymc`, then
-# set its group, address, port and data directory (README: On-demand servers).
+# set its group, address and port (README: On-demand servers).
 x-lazymc: &lazymc
   lazymc.enabled: "true"
   # Stop a server 15 min after the last player leaves.
@@ -102,6 +104,27 @@ x-after: &after
   condition: service_healthy
   required: false
 
+# Site config for the packs service: one exact path per resource pack,
+# 404 for everything else (README: Resource packs). No symlinks: map worlds
+# are downloaded, and a link could point at a server's own files.
+configs:
+  packs-site:
+    content: |
+      server {
+        listen 8080;
+        server_tokens off;
+        disable_symlinks on;
+        default_type application/zip;
+        # Sprint Racer's pack, unpacked with its world (RESOURCE_PACK_SHA1
+        # on sprint-racer must match the file).
+        location = /sprint-racer.zip {
+          alias /worlds/sprint-racer/sprint-racer/resourcepacks/resources.zip;
+        }
+        location / {
+          return 404;
+        }
+      }
+
 # Fixed server addresses: lazymc keeps the address it was given, and a
 # container can get a new one each time it starts. Use a subnet nothing else
 # on the host or the LAN uses.
@@ -122,7 +145,7 @@ services:
     image: >-
       ghcr.io/joesturge/lazymc-docker-proxy:v2.8.0@sha256:5eeb988a925e842eb8de85bf14cb97546a7a773d29ea35033b75b1d0af40edfe
     depends_on:
-      mapa-swiata: *after
+      oneblock: *after
       docker-api:
         condition: service_started
     restart: unless-stopped
@@ -159,6 +182,12 @@ services:
       - "25569:25569"  # mysterious-island
       - "25571:25571"  # harry-potter
       - "25572:25572"  # mapa-swiata
+      - "25573:25573"  # parkour-spiral
+      - "25574:25574"  # parkour-paradise
+      # 25575 skipped: it is the servers' in-container RCON port.
+      - "25576:25576"  # sprint-racer
+      - "25577:25577"  # voxel-park
+      - "25578:25578"  # oneblock
 
   # Docker API filter for the proxy (CetusGuard): it may list, start and stop
   # containers and nothing else, so a compromised proxy cannot create
@@ -191,6 +220,31 @@ services:
       - docker-api
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  # Serves resource packs that maps ship inside their world folder: a
+  # dedicated server does not send those to players, so the server points
+  # RESOURCE_PACK at this instead. Players' clients download from it
+  # directly, so it publishes a host port and is always on. It sees the map
+  # servers' data read-only and serves only the paths in packs-site.
+  packs:
+    image: >-
+      docker.io/nginxinc/nginx-unprivileged:1.29-alpine-slim@sha256:59678856b05324b7f6371f26eb1520be7fcd8bdc8ab380fc4913db8503e5a842
+    restart: unless-stopped
+    logging: *logging
+    # Not read_only: compose writes inline configs into the container. It
+    # runs as an unprivileged user, and its data mounts are read-only.
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    configs:
+      - source: packs-site
+        target: /etc/nginx/conf.d/default.conf
+    ports:
+      - "8080:8080"
+    # The whole data dir, not just the pack's folder: a bind source that does
+    # not exist yet is created by Docker, and a pre-created world folder would
+    # make the server skip downloading its map.
+    volumes:
+      - ${DATA_ROOT:-~/minecraft-data}/sprint-racer:/worlds/sprint-racer:ro
 
   minecraft-przetrwanie:
     <<: *server
@@ -489,3 +543,210 @@ services:
         worldborder set 5120
     volumes:
       - ${DATA_ROOT:-~/minecraft-data}/mapa-swiata:/data
+
+  # Hielke's parkour maps (hielkemaps.com): levels with timers, ranks and a
+  # leaderboard, multiplayer friendly, almost no text. Saved in 26.3 and run
+  # by their datapacks, so VERSION stays on 26.3 (players pick 26.3 in the
+  # launcher). On first start the image downloads WORLD and unpacks it into
+  # LEVEL (README: Map servers).
+  parkour-spiral:
+    <<: *server
+    image: itzg/minecraft-server:latest
+    depends_on:
+      mapa-swiata: *after
+    networks:
+      servers:
+        ipv4_address: 172.30.0.19
+    labels:
+      <<: *lazymc
+      lazymc.group: "parkour-spiral"
+      lazymc.server.address: "172.30.0.19:25565"
+      lazymc.port: "25573"
+    environment: &parkour-env
+      <<: *env
+      VERSION: "26.3"  # the map's version; its datapacks target it
+      MAX_MEMORY: "2G"
+      MOTD: "Parkour Spiral 3"
+      MODE: "2"  # 0 = survival, 1 = creative, 2 = adventure
+      TZ: "Europe/Warsaw"
+      DIFFICULTY: "peaceful"  # no mobs, no hunger: just parkour
+      SPAWN_PROTECTION: "0"  # non-ops can use the map's buttons at spawn
+      ENABLE_COMMAND_BLOCK: "true"
+      VIEW_DISTANCE: "12"
+      LEVEL: "parkour-spiral-3"
+      # Map v1.4.7 (27.6 MB). Downloaded only while /data/parkour-spiral-3
+      # does not exist yet.
+      WORLD: "https://hielkemaps.com/downloads/Parkour%20Spiral%203.zip"
+      # Keep the world spawn's chunk (spawn 0 -60 -25) loaded, so players
+      # who join in adventure mode do not fall into bedrock (see harry-potter).
+      RCON_CMDS_STARTUP: |-
+        forceload add 0 -25
+    volumes:
+      - ${DATA_ROOT:-~/minecraft-data}/parkour-spiral:/data
+
+  parkour-paradise:
+    <<: *server
+    image: itzg/minecraft-server:latest
+    depends_on:
+      parkour-spiral: *after
+    networks:
+      servers:
+        ipv4_address: 172.30.0.20
+    labels:
+      <<: *lazymc
+      lazymc.group: "parkour-paradise"
+      lazymc.server.address: "172.30.0.20:25565"
+      lazymc.port: "25574"
+    environment:
+      <<: *parkour-env
+      MOTD: "Parkour Paradise 3"
+      LEVEL: "parkour-paradise-3"
+      # Map v2.5.8 (14.7 MB, 100 levels). Downloaded only while
+      # /data/parkour-paradise-3 does not exist yet.
+      WORLD: "https://hielkemaps.com/downloads/Parkour%20Paradise%203.zip"
+      # World spawn -34 131 766 (see parkour-spiral).
+      RCON_CMDS_STARTUP: |-
+        forceload add -34 766
+    volumes:
+      - ${DATA_ROOT:-~/minecraft-data}/parkour-paradise:/data
+
+  # "Sprint Racer" by Flamingosaurus and AriaZeroQueen (CurseForge): kart
+  # racing with items, 50 tracks and battle arenas, for any number of
+  # players. The map must run on 26.4.x and needs its resource pack: the
+  # world carries it as resourcepacks/resources.zip, which the packs service
+  # serves to players (README: Resource packs).
+  sprint-racer:
+    <<: *server
+    image: itzg/minecraft-server:latest
+    depends_on:
+      parkour-paradise: *after
+    networks:
+      servers:
+        ipv4_address: 172.30.0.21
+    labels:
+      <<: *lazymc
+      lazymc.group: "sprint-racer"
+      lazymc.server.address: "172.30.0.21:25565"
+      lazymc.port: "25576"
+    environment:
+      <<: *env
+      VERSION: "26.4.1"  # the map requires 26.4.x
+      MAX_MEMORY: "3G"
+      MOTD: "Sprint Racer"
+      MODE: "2"  # 0 = survival, 1 = creative, 2 = adventure
+      TZ: "Europe/Warsaw"
+      # Server settings from the map's readme.
+      DIFFICULTY: "normal"
+      VIEW_DISTANCE: "10"
+      SIMULATION_DISTANCE: "10"
+      ALLOW_FLIGHT: "TRUE"
+      SPAWN_PROTECTION: "0"
+      ENABLE_COMMAND_BLOCK: "true"
+      LEVEL: "sprint-racer"
+      # CurseForge file 10179728 (v1.6.15, 361 MB). Downloaded only while
+      # /data/sprint-racer does not exist yet.
+      WORLD: "https://mediafilez.forgecdn.net/files/10179/728/Sprint-Racer-v1.6.15.zip"
+      RESOURCE_PACK: "${PACKS_URL:?set PACKS_URL in .env on the host (README: Resource packs)}/sprint-racer.zip"
+      RESOURCE_PACK_SHA1: "a5bb2bb96cf01fd405320f87f6a58b783cbb4145"
+      RESOURCE_PACK_ENFORCE: "TRUE"  # the map does not work without it
+      # World spawn 1634 90 406 (see harry-potter).
+      RCON_CMDS_STARTUP: |-
+        forceload add 1634 406
+    volumes:
+      - ${DATA_ROOT:-~/minecraft-data}/sprint-racer:/data
+
+  # "Voxel Park" by VoxelForgeStudios (CurseForge): an amusement park with
+  # 20+ minigames (some multiplayer) and parkour courses. Saved in 1.21.11 and
+  # run by a datapack, so VERSION stays on 1.21.11. Some games fight
+  # monsters, so it is on easy, the map's own difficulty.
+  # The world's icon.png is too big for the server list (the status reply
+  # would exceed the protocol's string limit, and the server never reports
+  # healthy), so the server gets a small icon of its own from icons/.
+  voxel-park:
+    <<: *server
+    image: itzg/minecraft-server:latest
+    depends_on:
+      sprint-racer: *after
+    networks:
+      servers:
+        ipv4_address: 172.30.0.22
+    labels:
+      <<: *lazymc
+      lazymc.group: "voxel-park"
+      lazymc.server.address: "172.30.0.22:25565"
+      lazymc.port: "25577"
+    environment:
+      <<: *env
+      VERSION: "1.21.11"  # the map's version; its datapack targets it
+      MAX_MEMORY: "2G"
+      MOTD: "Voxel Park"
+      MODE: "2"  # 0 = survival, 1 = creative, 2 = adventure
+      TZ: "Europe/Warsaw"
+      DIFFICULTY: "easy"
+      SPAWN_PROTECTION: "0"  # non-ops can use the park's buttons at spawn
+      ENABLE_COMMAND_BLOCK: "true"
+      VIEW_DISTANCE: "12"
+      LEVEL: "voxel-park"
+      # CurseForge file 8566835 (v1.0.1, 32 MB). Downloaded only while
+      # /data/voxel-park does not exist yet.
+      WORLD: "https://mediafilez.forgecdn.net/files/8566/835/voxelpark-1.0.1-for-1.21.11.zip"
+      ICON: "/icons/voxel-park.png"
+      OVERRIDE_ICON: "TRUE"  # copy it on every start, so changes to it apply
+      # World spawn 1 -51 -6 (see harry-potter).
+      RCON_CMDS_STARTUP: |-
+        forceload add 1 -6
+      # The map's join function (fun:init) uses game rule names that 1.21.11
+      # renamed, so it fails to load. Its saved rules and MODE cover the rest;
+      # this grants what it granted: the roots of the park's four advancement
+      # tabs (its checklists of activities). Granting twice does nothing.
+      RCON_CMDS_ON_CONNECT: |-
+        advancement grant @a only fun:parkour
+        advancement grant @a only fun:activities
+        advancement grant @a only fun:multiplayer_activities
+        advancement grant @a only fun:secrets
+    volumes:
+      - ${DATA_ROOT:-~/minecraft-data}/voxel-park:/data
+      - ./icons:/icons:ro
+
+  # IJAMinecraft's OneBlock (ijaminecraft.com, map 3.10.0): survival on one
+  # block that refills with new blocks, mobs and chests, phase by phase; all
+  # players share the block. Its datapack only supports 26.1.x, hence
+  # 26.1.2. Polish is built into the datapack and switched on at start.
+  oneblock:
+    <<: *server
+    image: itzg/minecraft-server:latest
+    depends_on:
+      voxel-park: *after
+    networks:
+      servers:
+        ipv4_address: 172.30.0.23
+    labels:
+      <<: *lazymc
+      lazymc.group: "oneblock"
+      lazymc.server.address: "172.30.0.23:25565"
+      lazymc.port: "25578"
+    environment:
+      <<: *env
+      VERSION: "26.1.2"  # the datapack supports 26.1.x only
+      MAX_MEMORY: "2G"
+      MOTD: "OneBlock"
+      MODE: "0"  # 0 = survival, 1 = creative, 2 = adventure
+      TZ: "Europe/Warsaw"
+      DIFFICULTY: "easy"  # phases and monster waves need mobs
+      FORCE_GAMEMODE: "true"
+      # Required: the block sits at world spawn, and spawn protection would
+      # stop non-ops from mining it.
+      SPAWN_PROTECTION: "0"
+      VIEW_DISTANCE: "10"
+      LEVEL: "oneblock"
+      # The 26.1 download (282 KB; sha256 d8688c11...751c on 2026-12-21).
+      # The URL has no version in it. Downloaded only while /data/oneblock
+      # does not exist yet.
+      WORLD: "https://ijaminecraft.com/download/map/oneblock/OneBlock-by-IJAMinecraft-26-1.zip"
+      # Keep the void world's spawn chunk (0 62 0) loaded (see harry-potter),
+      # and switch the map's texts to Polish for everyone.
+      RCON_CMDS_STARTUP: |-
+        forceload add 0 0
+        function ija-one-block:generated/language/set {definition:"pl"}
+    volumes:
+      - ${DATA_ROOT:-~/minecraft-data}/oneblock:/data

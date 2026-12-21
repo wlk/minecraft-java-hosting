@@ -21,18 +21,27 @@ played on it for a while (see [On-demand servers](#on-demand-servers)).
 | `mysterious-island`     | 25569     | Vanilla 1.21.4, map       | adventure |
 | `harry-potter`          | 25571     | Vanilla, map              | adventure |
 | `mapa-swiata`           | 25572     | Vanilla, map              | creative  |
+| `parkour-spiral`        | 25573     | Vanilla 26.3, map         | adventure |
+| `parkour-paradise`      | 25574     | Vanilla 26.3, map         | adventure |
+| `sprint-racer`          | 25576     | Vanilla 26.4.1, map       | adventure |
+| `voxel-park`            | 25577     | Vanilla 1.21.11, map      | adventure |
+| `oneblock`              | 25578     | Vanilla 26.1.2, map       | survival  |
+
+Servers with a version in the table only accept that Minecraft version: players pick it in the launcher.
+The others run the newest release.
 
 Monsters do not spawn on `minecraft-kreatywny` and `redstone` (see [Game rules](#game-rules)).
 
 ## Layout on the host
 
 ```
-~/minecraft-java-hosting/      # compose.yaml, scripts/, systemd/ (synced by scripts/deploy.sh)
+~/minecraft-java-hosting/      # compose.yaml, icons/, scripts/, systemd/ (synced by scripts/deploy.sh)
+~/minecraft-java-hosting/.env  # host-only settings: PACKS_URL (required), DATA_ROOT (optional)
 ~/minecraft-data/<service>/    # each server's /data volume (worlds, configs, mods)
 ```
 
-The data root can be overridden with `DATA_ROOT` (e.g. in a `.env` file next to `compose.yaml`
-on the host; deploys leave it alone).
+`.env` next to `compose.yaml` on the host is not in git and deploys leave it alone. It must set
+`PACKS_URL` (see [Resource packs](#resource-packs)); `DATA_ROOT` overrides the data root.
 
 ## Deploying changes (from your machine)
 
@@ -46,7 +55,7 @@ direnv allow
 
 ```sh
 scripts/deploy.sh --dry-run    # validate, show compose.yaml diff, change nothing
-scripts/deploy.sh              # sync compose.yaml, scripts/, systemd/; servers untouched
+scripts/deploy.sh              # sync compose.yaml, icons/, scripts/, systemd/; servers untouched
 scripts/deploy.sh --apply      # sync, then scripts/up.sh (always kicks everyone, even with no changes)
 scripts/deploy.sh --upgrade    # sync, then upgrade all servers (below)
 ```
@@ -66,8 +75,9 @@ remote user's home). The host has no GitHub access, so this is how files get the
 5. `docker image prune -f`: deletes the old images the pull left untagged (about 0.9 GB per server image
    per upgrade otherwise); a failure here only warns
 
-Vanilla servers have no pinned `VERSION`, so they also pick up the newest Minecraft release on start.
-The Cobblemon servers stay on `1.21.1` and `mysterious-island` on `1.21.4`, the version its map was saved in.
+Vanilla servers without a pinned `VERSION` also pick up the newest Minecraft release on start. Servers
+with a pinned `VERSION` keep it: the Cobblemon servers stay on `1.21.1`, and map servers on the version
+their map needs (see [Servers](#servers)).
 
 Cobblemon itself is pinned to `1.8.4` (`MODRINTH_PROJECTS: "cobblemon:1.8.4F"`), because players' clients must
 run the same version. To move to a newer release, change the pin on both Cobblemon servers (version numbers
@@ -79,14 +89,14 @@ players' clients at the same time. Fabric API is a dependency and still follows 
 Start everything with [`scripts/up.sh`](scripts/up.sh) (`scripts/deploy.sh --apply` runs it on the host):
 
 1. stop the `lazymc` proxy, which stops every server behind it (this kicks everyone)
-2. start the servers one by one and wait until they are healthy: this checks that every server still
-   boots, and runs first-start downloads (maps, mods) before anyone joins
-3. stop the servers again
-4. start the proxy and its Docker API filter (`docker-api`); from now on a server starts when a player
-   joins it
+2. for each server: start it alone, wait until it is healthy, stop it again. This checks that every server
+   still boots and runs first-start downloads (maps, mods) before anyone joins, with only one server in
+   memory at a time
+3. start the proxy, its Docker API filter (`docker-api`) and the resource pack server (`packs`); from now
+   on a server starts when a player joins it
 
 It exits 2 if the proxy is up but some servers failed (didn't become healthy, couldn't be stopped, or
-never started; the error says which), and 1 if the proxy itself did not come up.
+never started; the error says which), and 1 if the proxy or one of its support services (`docker-api`, `packs`) did not come up.
 
 A plain `docker compose up -d` does the same in one go when nothing is running: the proxy is last in the
 start chain, and when it starts it stops every server. But when the proxy is already running, compose
@@ -94,7 +104,8 @@ starts the sleeping servers behind its back, and lazymc (0.2.11) then either nev
 stops them right away. So after any `docker compose up` or `start` of servers, run `scripts/up.sh` or
 `docker compose restart lazymc`.
 
-Starting nine JVMs at once overloads the host, so servers start one at a time:
+Starting many JVMs at once overloads the host, so a plain `docker compose up -d` also starts them one at
+a time:
 
 - **Start chain**: each server `depends_on` the previous one with `condition: service_healthy`, so it
   starts only after the previous one is up. `required: false` means a server that crashes or never
@@ -216,14 +227,19 @@ player is near, except named mobs and mobs holding picked-up items, which have t
 
 ## Map servers
 
-Three servers run a downloaded map instead of a generated world. `mysterious-island` and `harry-potter`
-are in adventure mode: players can use buttons, doors and levers but not break or place blocks.
+These servers run a downloaded map instead of a generated world. Those in adventure mode let players use
+buttons, doors and levers but not break or place blocks.
 
 | Service             | Map                                                                                                           | Saved in |
 | ------------------- | ------------------------------------------------------------------------------------------------------------- | -------- |
 | `mysterious-island` | [The Mysterious Island](https://www.curseforge.com/minecraft/worlds/the-mysterious-island) by Daniel_Boone_MC | 1.21.4   |
 | `harry-potter`      | [The World of Harry Potter](https://www.curseforge.com/minecraft/worlds/the-world-of-harry-potter)            | 1.8      |
 | `mapa-swiata`       | [Earth Map World](https://www.curseforge.com/minecraft/worlds/earth-map-world)                                | 1.19.2   |
+| `parkour-spiral`    | [Parkour Spiral 3](https://hielkemaps.com/maps/parkour-spiral-3) by Hielke                                    | 26.3     |
+| `parkour-paradise`  | [Parkour Paradise 3](https://hielkemaps.com/maps/parkour-paradise-3) by Hielke                                | 26.3     |
+| `sprint-racer`      | [Sprint Racer](https://www.curseforge.com/minecraft/worlds/sprint-racer) by Flamingosaurus and AriaZeroQueen  | 26.4     |
+| `voxel-park`        | [Voxel Park](https://www.curseforge.com/minecraft/worlds/voxel-park) by VoxelForgeStudios                     | 1.21.11  |
+| `oneblock`          | [OneBlock](https://ijaminecraft.com/oneblock) by IJAMinecraft                                                 | 26.1     |
 
 `WORLD` names the map zip: a URL or a path inside the container. On first start the image fetches it and
 unpacks it into `/data/<service>` (`LEVEL`); after that `WORLD` is ignored. To start a map over, stop the
@@ -249,14 +265,60 @@ server and delete the world dir; the next start unpacks the map again.
   chunks are upgraded as players load them. The map is 5120 × 2048 blocks around 0,0 with empty void
   beyond; a 5120-block world border (set on every start) keeps players over the map east-west.
 
+- **`parkour-spiral`, `parkour-paradise`**: Hielke's parkour maps (levels with timers, ranks and a
+  leaderboard; multiplayer friendly, almost no text), straight from hielkemaps.com. Their datapacks target
+  26.3, so `VERSION` is pinned to it; on peaceful. The worlds still list the author's editor mod (Axiom)
+  among their datapacks and game rules, so the log shows "Missing data pack axiom" and a game-rule parse
+  error on start; the map's vanilla game rules load fine.
+- **`sprint-racer`**: kart racing with items, 50 tracks and battle arenas, for any number of players. The
+  map must run on 26.4.x (`VERSION: "26.4.1"`). The server settings come from the map's readme (normal
+  difficulty, view and simulation distance 10, flight allowed). Its resource pack is required and served
+  by `packs` (see [Resource packs](#resource-packs)); players accept it when they join (49 MB once).
+- **`voxel-park`**: an amusement park with 20+ minigames and parkour courses; a few games fight monsters,
+  so it is on easy, the map's own difficulty. Pinned to `1.21.11`, the map's version. Two fixes for the
+  map:
+  - Its world icon is too big for the server list: the status reply would exceed the protocol's string
+    limit, so pings (and the health check) fail. The server uses [`icons/voxel-park.png`](icons/) instead
+    (`ICON`); the server prefers `server-icon.png` over the world's icon.
+  - Its join function `fun:init` uses game rule names that 1.21.11 renamed, so it does not load (an error
+    in the log on start). The world already has its game rules saved, and `MODE` makes players adventure;
+    `RCON_CMDS_ON_CONNECT` grants the roots of its four advancement tabs, which hold the park's checklists.
+- **`oneblock`**: IJAMinecraft's original OneBlock. All players share one block that refills with new
+  blocks, mobs and chests, phase by phase (survival, easy). The datapack only supports 26.1.x, so it runs
+  `26.1.2`. Spawn protection is off, or only operators could mine the block. The map's texts are switched
+  to Polish on every start (`function ija-one-block:generated/language/set` in `RCON_CMDS_STARTUP`).
+  `WORLD` points at the author's download, whose URL has no version in it.
+
+Every new map server force-loads its world spawn chunk on start, for the reason described under
+`harry-potter`.
+
+## Resource packs
+
+Some maps (here `sprint-racer`) ship a resource pack inside their world folder. Single player loads it from
+there, but a dedicated server does not send it to players. Instead, the `packs` service (nginx) serves
+those files over HTTP, and the map server's `RESOURCE_PACK` points players at it. Players' clients download
+it directly from the host, so `packs` publishes port 8080 and is always on.
+
+- **Setup, once per host**: set the address players use to reach the host in
+  `~/minecraft-java-hosting/.env`, e.g. `PACKS_URL=http://192.0.2.10:8080` (no trailing slash). It is not
+  in git, because the repo is public. `compose.yaml` refuses to render without it, so a deploy to a host
+  that lacks it stops at validation.
+- **What is served**: only the exact paths in the `packs-site` config in `compose.yaml`, mapped to files in
+  the map servers' data, which `packs` mounts read-only; everything else is a 404.
+- **Adding a pack**: add a `location = /<name>.zip` to `packs-site`, mount the server's data dir on
+  `packs`, and set the server's `RESOURCE_PACK` (`${PACKS_URL}/<name>.zip`), `RESOURCE_PACK_SHA1` (the
+  file's SHA-1, so clients can cache it) and `RESOURCE_PACK_ENFORCE` if the map needs it.
+
 ## Adding a server
 
 1. Add a service to `compose.yaml` (copy an existing one; `<<: *server` pulls in shared settings).
 2. Mount `${DATA_ROOT:-~/minecraft-data}/<service>:/data` and add it to the end of the start chain
    (`depends_on: {<last-service>: *after}`).
 3. Give it an unused IP on the `servers` network and its `lazymc.*` labels (`<<: *lazymc`, plus group,
-   address and port). On the `lazymc` service, publish the port.
-4. `scripts/check-compose.sh` catches duplicate ports, data dirs and IPs, addresses that do not match the
+   address and port). On the `lazymc` service, publish the port, and move the proxy's `depends_on` to the
+   new last server.
+4. If it needs a resource pack, serve it through `packs` (see [Resource packs](#resource-packs)).
+5. `scripts/check-compose.sh` catches duplicate ports, data dirs and IPs, addresses that do not match the
    IP, and proxy ports the proxy does not publish; then `scripts/deploy.sh --apply`.
 
 ## CI and tests

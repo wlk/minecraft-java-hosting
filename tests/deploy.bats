@@ -21,6 +21,7 @@ setup() {
   cmp "$REPO_ROOT/compose.yaml" "$REMOTE_DIR/compose.yaml"
   [ -x "$REMOTE_DIR/scripts/upgrade.sh" ]
   [ -f "$REMOTE_DIR/systemd/minecraft@.service" ]
+  cmp "$REPO_ROOT/icons/voxel-park.png" "$REMOTE_DIR/icons/voxel-park.png"
   [ "$(cat "$REMOTE_DIR/.env")" = "DATA_ROOT=/srv" ]
   [ ! -e "$REMOTE_DIR/scripts/removed.sh" ]
   assert_called "&& docker compose config --quiet"
@@ -47,7 +48,7 @@ setup() {
 
   [ "$status" -eq 0 ]
   assert_called "&& WAIT_TIMEOUT_SECONDS=1800 scripts/up.sh"
-  assert_called "compose up -d --no-deps --wait --wait-timeout 1800 docker-api lazymc"
+  assert_called "compose up -d --no-deps --wait --wait-timeout 1800 docker-api packs lazymc"
 }
 
 @test "--upgrade runs the upgrade script on the host" {

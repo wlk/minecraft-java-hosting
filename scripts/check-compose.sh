@@ -10,6 +10,9 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Set on the host in .env (README: Resource packs); any value renders here.
+export PACKS_URL="${PACKS_URL:-http://packs.invalid:8080}"
+
 docker compose config --quiet
 config_json="$(docker compose config --format json)"
 
@@ -26,7 +29,8 @@ report_duplicates() {
 }
 
 ports="$(jq -r '.services[].ports[]?.published' <<<"$config_json")"
-# Read-only binds (the Docker socket) are not data directories.
+# Read-only binds (the Docker socket, icons, worlds the packs service reads)
+# are not data directories.
 data_dirs="$(jq -r '.services[].volumes[]? | select(.type == "bind" and (.read_only | not)) | .source' \
   <<<"$config_json")"
 static_ips="$(jq -r '.services[].networks // {} | .[]?.ipv4_address // empty' <<<"$config_json")"
