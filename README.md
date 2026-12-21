@@ -250,26 +250,6 @@ server and delete the world dir; the next start unpacks the map again.
 4. `scripts/check-compose.sh` catches duplicate ports, data dirs and IPs, addresses that do not match the
    IP, and proxy ports the proxy does not publish; then `scripts/deploy.sh --apply`.
 
-## Migrating from the old per-directory layout
-
-Before this repo every server had its own `~/<server>/docker-compose.yml` and `~/<server>/data`.
-[`scripts/migrate-data.sh`](scripts/migrate-data.sh) stops each old stack, moves its data to
-`~/minecraft-data/<server>` and parks the old compose dir in `~/minecraft-legacy/`.
-
-The Cobblemon servers used to be spelled `coblemon-*`. The script moves their data from the old
-`~/coblemon-*` dirs to `~/minecraft-data/cobblemon-*`. If the host was already migrated under the old
-spelling (`~/minecraft-data/coblemon-*`), it stops and removes those containers and renames the data dirs;
-without that, `docker compose up -d` would start the Cobblemon servers on new, empty worlds.
-
-Sync the new files with `scripts/deploy.sh` (no `--apply`) first, then on the host:
-
-```sh
-cd ~/minecraft-java-hosting
-scripts/migrate-data.sh --dry-run   # print what would happen
-scripts/migrate-data.sh             # do it
-scripts/up.sh
-```
-
 ## CI and tests
 
 `.github/workflows/ci.yml` runs on every PR and push to `main`:
@@ -279,6 +259,6 @@ scripts/up.sh
 - `shellcheck` for `scripts/*.sh` and the test stubs
 - `scripts/check-compose.sh`: `docker compose config` plus duplicate host port / data dir / server IP
   checks and the lazymc port checks
-- [bats](https://github.com/bats-core/bats-core) tests in `tests/` for `deploy.sh`, `upgrade.sh`, `up.sh`
-  and `migrate-data.sh`. `ssh` and `docker` are stubbed; rsync and the data moves run for real in a temp
-  dir. Run locally with `npx bats@1.11.0 tests`.
+- [bats](https://github.com/bats-core/bats-core) tests in `tests/` for `deploy.sh`, `upgrade.sh` and
+  `up.sh`. `ssh` and `docker` are stubbed; rsync runs for real in a temp dir. Run locally with
+  `npx bats@1.11.0 tests`.
