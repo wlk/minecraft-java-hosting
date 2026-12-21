@@ -5,7 +5,8 @@
 # Usage: scripts/deploy.sh [--dry-run] [--apply | --upgrade [--force]]
 #   (no flags)  validate, show the compose.yaml diff, sync files; servers untouched
 #   --dry-run   show what would change and stop
-#   --apply     after syncing, `docker compose up -d` (recreates only changed servers)
+#   --apply     after syncing, scripts/up.sh: recreate changed servers, start each
+#               once, then hand them all to the lazymc proxy asleep
 #   --upgrade   after syncing, run scripts/upgrade.sh (stop all, pull images, start all)
 #   --force     with --upgrade: proceed even when players are online
 #
@@ -96,7 +97,7 @@ run_action() {
       ;;
     apply)
       echo "==> Applying compose.yaml"
-      remote "docker compose up -d --wait --wait-timeout $WAIT_TIMEOUT_SECONDS && docker compose ps"
+      remote "WAIT_TIMEOUT_SECONDS=$WAIT_TIMEOUT_SECONDS scripts/up.sh"
       ;;
     upgrade)
       echo "==> Upgrading servers"

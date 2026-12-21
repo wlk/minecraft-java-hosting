@@ -5,7 +5,10 @@
 # `scripts/deploy.sh --upgrade`.
 #
 # Servers without a pinned VERSION also fetch the newest Minecraft release when
-# they start. Servers with a pinned VERSION (the Cobblemon ones) keep it.
+# they start. Servers with a pinned VERSION (Cobblemon, mysterious-island) keep it.
+#
+# Servers start again through up.sh: each is started once to check it boots,
+# then handed to the lazymc proxy asleep.
 #
 # Usage: scripts/upgrade.sh [--force]
 #   --force  upgrade even when players are online
@@ -17,6 +20,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 readonly WAIT_TIMEOUT_SECONDS="${WAIT_TIMEOUT_SECONDS:-1800}"
+export WAIT_TIMEOUT_SECONDS  # read by up.sh
 
 die() {
   echo "error: $*" >&2
@@ -24,9 +28,8 @@ die() {
 }
 
 # Prints "<service>: <n> player(s) online" for each running server with players.
-# Servers that do not answer RCON (e.g. still starting) are skipped. A server
-# frozen by auto-pause has nobody online; the RCON connection wakes it, so it
-# can also react to the stop that follows.
+# Servers that do not answer RCON (e.g. still starting, or the lazymc proxy) are
+# skipped. Sleeping servers are not running, so nobody is on them.
 players_online() {
   local service output count
   while read -r service; do
@@ -67,12 +70,9 @@ main() {
   local pull_failed=0
   docker compose pull || pull_failed=1
 
-  echo "==> Starting servers (waiting up to ${WAIT_TIMEOUT_SECONDS}s for healthy)"
-  if ! docker compose up -d --wait --wait-timeout "$WAIT_TIMEOUT_SECONDS"; then
-    docker compose ps
-    die "servers did not all become healthy; check \`docker compose logs\`"
+  if ! scripts/up.sh; then
+    die "servers did not all come back; see the errors above"
   fi
-  docker compose ps
 
   if [[ "$pull_failed" -ne 0 ]]; then
     die "image pull failed; servers were restarted on their previous images"

@@ -42,11 +42,12 @@ setup() {
   refute_called "&& docker"
 }
 
-@test "--apply runs compose up on the host" {
+@test "--apply starts everything through up.sh on the host" {
   run "$REPO_ROOT/scripts/deploy.sh" --apply
 
   [ "$status" -eq 0 ]
-  assert_called "&& docker compose up -d --wait"
+  assert_called "&& WAIT_TIMEOUT_SECONDS=1800 scripts/up.sh"
+  assert_called "compose up -d --no-deps --wait --wait-timeout 1800 docker-api lazymc"
 }
 
 @test "--upgrade runs the upgrade script on the host" {

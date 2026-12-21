@@ -6,9 +6,11 @@
 #
 # How: ExecStop runs `docker compose stop` at shutdown, which marks the
 # containers as manually stopped, so Docker's `unless-stopped` policy does not
-# start them when the daemon comes back. ExecStart then starts them in order.
-# Crash restarts are still handled by `restart: unless-stopped`.
-# After a power loss (no clean shutdown) Docker may still start them together.
+# start the lazymc proxy when the daemon comes back. ExecStart then runs
+# scripts/up.sh: it starts the servers in order, puts them to sleep and starts
+# the proxy. The servers have no restart policy: the proxy starts them.
+# After a power loss (no clean shutdown) Docker starts only the proxy, and the
+# servers sleep until a player connects.
 #
 # Install on the host, as the deploying user (see README):
 #   sudo cp ~/minecraft-java-hosting/systemd/minecraft@.service /etc/systemd/system/
@@ -25,12 +27,16 @@ RemainAfterExit=yes
 User=%i
 # "~" is the home directory of User=.
 WorkingDirectory=~
-ExecStart=/usr/bin/docker compose -f minecraft-java-hosting/compose.yaml up -d --wait --wait-timeout 1800
+ExecStart=/usr/bin/env bash minecraft-java-hosting/scripts/up.sh
+# 2: the proxy is up but some servers failed (see the journal). Keep the unit
+# active anyway, so ExecStop still stops the stack at shutdown.
+SuccessExitStatus=2
 ExecStop=/usr/bin/docker compose -f minecraft-java-hosting/compose.yaml stop
 TimeoutStartSec=infinity
-# Servers stop one after another, each with up to 90s (vanilla) or 2 min
-# (Cobblemon) to save: worst case 10 min, plus headroom.
-TimeoutStopSec=15min
+# Running servers stop one after another, each with up to 90s (vanilla) or
+# 2 min (Cobblemon) to save: worst case about 15 min if all nine are awake,
+# plus headroom. Sleeping servers are already stopped.
+TimeoutStopSec=20min
 
 [Install]
 WantedBy=multi-user.target
