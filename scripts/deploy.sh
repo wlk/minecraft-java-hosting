@@ -23,7 +23,7 @@ cd "$(dirname "$0")/.."
 readonly DEPLOY_HOST="${DEPLOY_HOST:-}"
 readonly DEPLOY_DIR="${DEPLOY_DIR:-minecraft-java-hosting}"
 readonly WAIT_TIMEOUT_SECONDS="${WAIT_TIMEOUT_SECONDS:-1800}"
-readonly SYNC_PATHS=(compose.yaml scripts systemd)
+readonly SYNC_PATHS=(compose.yaml icons scripts systemd)
 
 DRY_RUN=0
 ACTION=sync  # sync | apply | upgrade

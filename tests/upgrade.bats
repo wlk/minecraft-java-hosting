@@ -12,16 +12,16 @@ setup() {
   run "$REPO_ROOT/scripts/upgrade.sh"
 
   [ "$status" -eq 0 ]
-  run grep -oE 'compose (stop|pull|up -d --wait|up -d --no-deps --wait)' "$STUB_LOG"
-  [ "$output" = $'compose stop\ncompose pull\ncompose stop\ncompose up -d --wait\ncompose stop\ncompose up -d --no-deps --wait' ]
+  run grep -oE 'compose (stop|pull|up)' "$STUB_LOG"
+  [ "$output" = $'compose stop\ncompose pull\ncompose stop\ncompose up\ncompose stop\ncompose up\ncompose stop\ncompose up' ]
 }
 
 @test "removes dangling images once the servers are back" {
   run "$REPO_ROOT/scripts/upgrade.sh"
 
   [ "$status" -eq 0 ]
-  run grep -oE 'compose up -d --no-deps --wait|image prune -f' "$STUB_LOG"
-  [ "$output" = $'compose up -d --no-deps --wait\nimage prune -f' ]
+  run grep -oE 'compose up .*lazymc|image prune -f' "$STUB_LOG"
+  [ "$output" = $'compose up -d --no-deps --wait --wait-timeout 1800 docker-api packs lazymc\nimage prune -f' ]
 }
 
 @test "still succeeds when removing old images fails" {
@@ -60,7 +60,7 @@ setup() {
   run "$REPO_ROOT/scripts/upgrade.sh"
 
   [ "$status" -eq 1 ]
-  assert_called "compose up -d --wait"
+  assert_called "compose up -d --no-deps --wait --wait-timeout 1800 pvp"
   assert_output_contains "previous images"
 }
 
@@ -70,7 +70,7 @@ setup() {
   run "$REPO_ROOT/scripts/upgrade.sh"
 
   [ "$status" -eq 1 ]
-  assert_output_contains "did not all become healthy"
+  assert_output_contains "did not become healthy"
   refute_called "image prune"
 }
 
@@ -80,7 +80,7 @@ setup() {
   run "$REPO_ROOT/scripts/upgrade.sh"
 
   [ "$status" -eq 0 ]
-  assert_called "compose up -d --wait --wait-timeout 42 minecraft-przetrwanie pvp"
+  assert_called "compose up -d --no-deps --wait --wait-timeout 42 pvp"
 }
 
 @test "rejects unknown arguments" {

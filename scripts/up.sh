@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Start every server once, then hand them to the lazymc proxy asleep:
 #   1. stop the proxy (it stops every running server on the way out)
-#   2. start the servers one by one and wait until they are healthy: checks
-#      that each still boots and does first-start downloads (maps, mods)
-#   3. stop the servers again
-#   4. start the proxy and its Docker API filter; from now on a server starts
-#      when a player joins it
+#   2. for each server: start it alone, wait until it is healthy, stop it.
+#      This checks that each still boots and does first-start downloads
+#      (maps, mods), with only one server in memory at a time
+#   3. start the proxy, its Docker API filter and the resource pack server;
+#      from now on a server starts when a player joins it
 #
 # Use this instead of a plain `docker compose up -d`: lazymc only puts a
 # server to sleep on time if lazymc started it itself. A server that compose
@@ -18,21 +18,31 @@
 # Usage: scripts/up.sh
 #
 # Exit status: 0 all good; 2 the proxy is up but some servers failed (they
-# stay reachable where possible); 1 anything else.
+# stay reachable where possible); 1 anything else, including the proxy or a
+# support service not coming up.
 #
 # Env:
-#   WAIT_TIMEOUT_SECONDS  how long to wait for servers to report healthy (default 1800)
+#   WAIT_TIMEOUT_SECONDS  how long to wait for each server to report healthy (default 1800)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
 readonly WAIT_TIMEOUT_SECONDS="${WAIT_TIMEOUT_SECONDS:-1800}"
 readonly PROXY=lazymc
-readonly DOCKER_API_FILTER=docker-api
+# Always-on services next to the proxy; everything else is a server.
+readonly SUPPORT_SERVICES=(docker-api packs)
 
 die() {
   echo "error: $*" >&2
   exit 1
+}
+
+is_server() {
+  local service="$1" other
+  [[ -n "$service" && "$service" != "$PROXY" ]] || return 1
+  for other in "${SUPPORT_SERVICES[@]}"; do
+    [[ "$service" != "$other" ]] || return 1
+  done
 }
 
 # Prints the services that are Minecraft servers, one per line.
@@ -40,7 +50,7 @@ server_services() {
   local services service
   services="$(docker compose config --services)" || die "docker compose config failed"
   while read -r service; do
-    if [[ -n "$service" && "$service" != "$PROXY" && "$service" != "$DOCKER_API_FILTER" ]]; then
+    if is_server "$service"; then
       echo "$service"
     fi
   done <<<"$services"
@@ -60,29 +70,31 @@ main() {
   echo "==> Stopping the proxy and every server behind it"
   docker compose stop "$PROXY"
 
+  local unhealthy="" unstopped=""
+  for service in "${servers[@]}"; do
+    echo "==> ${service}: starting (waiting up to ${WAIT_TIMEOUT_SECONDS}s for healthy)"
+    docker compose up -d --no-deps --wait --wait-timeout "$WAIT_TIMEOUT_SECONDS" "$service" ||
+      unhealthy+=" $service"
+    echo "==> ${service}: putting to sleep"
+    docker compose stop "$service" || unstopped+=" $service"
+  done
+
   local -a problems=()
-  echo "==> Starting servers one by one (waiting up to ${WAIT_TIMEOUT_SECONDS}s for healthy)"
-  if ! docker compose up -d --wait --wait-timeout "$WAIT_TIMEOUT_SECONDS" "${servers[@]}"; then
-    problems+=("servers did not all become healthy; check \`docker compose logs\`")
-  fi
-
-  echo "==> Putting servers to sleep"
-  if ! docker compose stop "${servers[@]}"; then
-    problems+=("could not stop all servers; the proxy may not track the ones still running")
-  fi
-
+  [[ -z "$unhealthy" ]] ||
+    problems+=("did not become healthy:${unhealthy}; check \`docker compose logs <server>\`")
+  [[ -z "$unstopped" ]] ||
+    problems+=("could not stop:${unstopped}; the proxy may not track them")
   # The proxy only wakes containers that have run before.
   local never_started
   never_started="$(docker compose ps -a --status created --format '{{.Service}}' | xargs)"
-  if [[ -n "$never_started" ]]; then
+  [[ -z "$never_started" ]] ||
     problems+=("never started: ${never_started}; players cannot wake these, re-run scripts/up.sh")
-  fi
 
   # Start the proxy even if some servers failed, so the others stay reachable.
   echo "==> Starting the proxy"
   docker compose up -d --no-deps --wait --wait-timeout "$WAIT_TIMEOUT_SECONDS" \
-    "$DOCKER_API_FILTER" "$PROXY" ||
-    die "the proxy did not become healthy; check \`docker compose logs $PROXY $DOCKER_API_FILTER\`"
+    "${SUPPORT_SERVICES[@]}" "$PROXY" ||
+    die "the proxy or its support services did not become healthy; check \`docker compose logs $PROXY ${SUPPORT_SERVICES[*]}\`"
   docker compose ps -a
 
   if [[ ${#problems[@]} -gt 0 ]]; then
