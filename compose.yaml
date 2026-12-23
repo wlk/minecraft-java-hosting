@@ -69,6 +69,9 @@ x-env: &env
   # The heap an idle server shrinks back to; it grows up to MAX_MEMORY
   # (set per server) when players are on.
   INIT_MEMORY: "512M"
+  # Operators on every server, merged into ops.json on each start (README:
+  # Operators).
+  OPS: "wlk"
 
 # lazymc settings shared by every server, read by the proxy from the server
 # container's labels. Merge into a server's labels with `<<: *lazymc`, then
