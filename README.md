@@ -244,6 +244,13 @@ sleep (see [On-demand servers](#on-demand-servers)); while they are up they are 
   itself waits up to 60 s for the save.
 - **Logs**: Docker logs rotate at 10 MB × 3 files per server.
 
+## Operators
+
+`OPS` in the `x-env` anchor in `compose.yaml` lists the operators of every server (comma-separated player
+names). The image merges them into each server's `ops.json` on every start, so operators added in game with
+`op <player>` stay. For the same reason, removing a name from `OPS` does not take the rights away: also run
+`deop <player>` in the console of each server.
+
 ## Game rules
 
 Since Minecraft 1.21.9 some settings are per-world game rules, not `server.properties` keys:
