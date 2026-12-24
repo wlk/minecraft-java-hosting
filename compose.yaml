@@ -584,6 +584,9 @@ services:
       # who join in adventure mode do not fall into bedrock (see harry-potter).
       RCON_CMDS_STARTUP: |-
         forceload add 0 -25
+      # Every player is an operator on the parkour servers (README: Operators).
+      RCON_CMDS_ON_CONNECT: |-
+        op @a
     volumes:
       - ${DATA_ROOT:-~/minecraft-data}/parkour-spiral:/data
 

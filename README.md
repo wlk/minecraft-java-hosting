@@ -251,6 +251,11 @@ names). The image merges them into each server's `ops.json` on every start, so o
 `op <player>` stay. For the same reason, removing a name from `OPS` does not take the rights away: also run
 `deop <player>` in the console of each server.
 
+On `parkour-spiral` and `parkour-paradise` every player is an operator: `RCON_CMDS_ON_CONNECT` runs `op @a`
+within about 10 s of a player joining. The image only notices that the player count went up, so someone who
+joins in the same 10 s as another player leaves gets the rights at the next join. Operators have full rights
+(level 4), including `/stop`, `/ban` and `/deop`. To undo it, remove the command and `deop` the players.
+
 ## Game rules
 
 Since Minecraft 1.21.9 some settings are per-world game rules, not `server.properties` keys:
