@@ -98,7 +98,7 @@ direnv allow
 ```sh
 scripts/deploy.sh --dry-run    # validate, show compose.yaml diff, change nothing
 scripts/deploy.sh              # sync compose.yaml, icons/, scripts/, systemd/; servers untouched
-scripts/deploy.sh --apply      # sync, then scripts/up.sh (always kicks everyone, even with no changes)
+scripts/deploy.sh --apply      # sync, then scripts/up.sh (kicks everyone if a server or the proxy changed, else nobody)
 scripts/deploy.sh --upgrade    # sync, then upgrade all servers (below)
 ```
 
@@ -112,8 +112,8 @@ remote user's home). The host has no GitHub access, so this is how files get the
 1. refuses if any player is online (override with `--force`)
 2. `docker compose stop`
 3. `docker compose pull`; if this fails the servers still come back on their old images
-4. `scripts/up.sh`, which starts the servers one by one, waits until they are healthy, then puts them to
-   sleep and starts the proxy (see [Starting the stack](#starting-the-stack))
+4. `scripts/up.sh --all`, which starts the proxy, then boots every server once behind it to check that it
+   works (see [Starting the stack](#starting-the-stack))
 5. `docker image prune -f`: deletes the old images the pull left untagged (about 0.9 GB per server image
    per upgrade otherwise); a failure here only warns
 
@@ -128,14 +128,28 @@ players' clients at the same time. Fabric API is a dependency and still follows 
 
 ## Starting the stack
 
-Start everything with [`scripts/up.sh`](scripts/up.sh) (`scripts/deploy.sh --apply` runs it on the host):
+Start the stack and apply changes with [`scripts/up.sh`](scripts/up.sh) (`scripts/deploy.sh --apply` runs it
+on the host). It only touches what changed:
 
-1. stop the `lazymc` proxy, which stops every server behind it (this kicks everyone)
-2. for each server: start it alone, wait until it is healthy, stop it again. This checks that every server
-   still boots and runs first-start downloads (maps, mods) before anyone joins, with only one server in
-   memory at a time
-3. start the proxy, its Docker API filter (`docker-api`) and the resource pack server (`packs`); from now
-   on a server starts when a player joins it
+1. recreate the containers of servers whose settings or image changed. If none did, steps 2 and 4 are
+   skipped and nobody is kicked (unless the proxy's own settings changed)
+2. stop the `lazymc` proxy, which stops every server behind it (this kicks everyone); it reads the servers'
+   settings only when it starts
+3. start the proxy, its Docker API filter (`docker-api`) and the resource pack server (`packs`). A few
+   seconds after step 2, every server that did not change can be joined again
+4. behind the proxy, boot the changed servers one at a time: start, wait until healthy, stop. This checks
+   that each still boots and runs first-start downloads (maps, mods). Until its turn comes a changed server
+   cannot start, but joining it moves it to the front of the queue: the player is held or asked to retry, as
+   for any sleeping server. A server that is in use when its check ends stays up, and the proxy puts it to
+   sleep once it is empty
+
+`scripts/up.sh --all` boots every server in step 4, changed or not. Use it to check them all, or to check
+servers again that failed or whose check was interrupted: a server counts as changed only until it has been
+started once. After an interrupted run, re-run `scripts/up.sh`: changed servers that did not get their turn
+cannot be woken until then.
+
+Changes to the shared anchors (`x-env`, `x-server`, `x-lazymc`) change every server. Changing the content of a
+mounted file (`icons/`) changes none; servers pick it up the next time they start.
 
 It exits 2 if the proxy is up but some servers failed (didn't become healthy, couldn't be stopped, or
 never started; the error says which), and 1 if the proxy or one of its support services (`docker-api`, `packs`) did not come up.
@@ -143,8 +157,9 @@ never started; the error says which), and 1 if the proxy or one of its support s
 A plain `docker compose up -d` does the same in one go when nothing is running: the proxy is last in the
 start chain, and when it starts it stops every server. But when the proxy is already running, compose
 starts the sleeping servers behind its back, and lazymc (0.2.11) then either never puts them to sleep or
-stops them right away. So after any `docker compose up` or `start` of servers, run `scripts/up.sh` or
-`docker compose restart lazymc`.
+stops them right away. So after any `docker compose up` or `start` of servers, run
+`docker compose restart lazymc`. (`scripts/up.sh` stops the servers it boots itself, unless players are on
+them: lazymc does put those to sleep.)
 
 Starting many JVMs at once overloads the host, so a plain `docker compose up -d` also starts them one at
 a time:
@@ -154,8 +169,9 @@ a time:
   becomes healthy only delays the chain (by up to ~6 min). Health is probed every 5s during startup, so a
   healthy server unblocks the next one quickly.
 - **Host boot**: the [`systemd/minecraft@.service`](systemd/minecraft@.service) template unit stops the
-  stack on shutdown (so Docker does not auto-start the proxy) and runs `scripts/up.sh` at boot. The
-  instance name is the user that owns `~/minecraft-java-hosting`. Install once on the host, as that user:
+  stack on shutdown (so Docker does not auto-start the proxy) and runs `scripts/up.sh` at boot, which
+  starts the proxy with the servers asleep. The instance name is the user that owns
+  `~/minecraft-java-hosting`. Install once on the host, as that user:
 
   ```sh
   sudo cp ~/minecraft-java-hosting/systemd/minecraft@.service /etc/systemd/system/
@@ -223,7 +239,8 @@ docker compose exec pvp rcon-cli          # server console (only while awake)
 docker compose exec pvp rcon-cli list     # who is online
 docker compose stop pvp                   # put one server to sleep now (world is saved)
 docker compose restart lazymc             # kick everyone, put all servers to sleep
-scripts/up.sh                             # restart everything (see Starting the stack)
+scripts/up.sh                             # apply changes (see Starting the stack)
+scripts/up.sh --all                       # restart and check every server
 docker compose down                       # stop and remove all containers (data is kept)
 ```
 

@@ -8,20 +8,27 @@ setup() {
   export STUB_RUNNING="minecraft-przetrwanie pvp"
 }
 
-@test "stops, pulls, then starts everything through up.sh" {
+@test "stops, pulls, then boots every server through up.sh, changed or not" {
   run "$REPO_ROOT/scripts/upgrade.sh"
 
   [ "$status" -eq 0 ]
-  run grep -oE 'compose (stop|pull|up)' "$STUB_LOG"
-  [ "$output" = $'compose stop\ncompose pull\ncompose stop\ncompose up\ncompose stop\ncompose up\ncompose stop\ncompose up' ]
+  run grep -oE 'compose (stop|pull|up .* (lazymc|minecraft-przetrwanie|pvp)$)' "$STUB_LOG"
+  [ "$output" = "compose stop
+compose pull
+compose stop
+compose up -d --no-deps --wait --wait-timeout 1800 docker-api packs lazymc
+compose up -d --no-deps --wait --wait-timeout 1800 minecraft-przetrwanie
+compose stop
+compose up -d --no-deps --wait --wait-timeout 1800 pvp
+compose stop" ]
 }
 
 @test "removes dangling images once the servers are back" {
   run "$REPO_ROOT/scripts/upgrade.sh"
 
   [ "$status" -eq 0 ]
-  run grep -oE 'compose up .*lazymc|image prune -f' "$STUB_LOG"
-  [ "$output" = $'compose up -d --no-deps --wait --wait-timeout 1800 docker-api packs lazymc\nimage prune -f' ]
+  run grep -oE 'compose up .* pvp$|image prune -f' "$STUB_LOG"
+  [ "$output" = $'compose up -d --no-deps --wait --wait-timeout 1800 pvp\nimage prune -f' ]
 }
 
 @test "still succeeds when removing old images fails" {
@@ -50,7 +57,8 @@ setup() {
   run "$REPO_ROOT/scripts/upgrade.sh" --force
 
   [ "$status" -eq 0 ]
-  refute_called "rcon-cli"
+  # Stops right away, without asking the servers who is online.
+  [ "$(head -n 1 "$STUB_LOG")" = "docker compose stop" ]
   assert_called "compose pull"
 }
 

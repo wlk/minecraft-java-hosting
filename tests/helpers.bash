@@ -12,6 +12,7 @@ setup_stubs() {
 
   export STUB_LOG="$BATS_TEST_TMPDIR/calls.log"
   : >"$STUB_LOG"
+  : >"$STUB_LOG.created"  # servers the docker stub reports as never started
 
   export FAKE_REMOTE_HOME="$BATS_TEST_TMPDIR/remote-home"
   mkdir -p "$FAKE_REMOTE_HOME"

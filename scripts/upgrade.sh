@@ -7,8 +7,8 @@
 # Servers without a pinned VERSION also fetch the newest Minecraft release when
 # they start. Servers with a pinned VERSION (Cobblemon, mysterious-island) keep it.
 #
-# Servers start again through up.sh: each is started once to check it boots,
-# then handed to the lazymc proxy asleep. Finally the images that pulls left
+# Servers start again through up.sh --all: the lazymc proxy starts first, then
+# each server is started once behind it to check it boots. Finally the images that pulls left
 # untagged (dangling) are deleted; Docker never deletes an image a container
 # still uses.
 #
@@ -72,7 +72,8 @@ main() {
   local pull_failed=0
   docker compose pull || pull_failed=1
 
-  if ! scripts/up.sh; then
+  # --all: servers without a pinned VERSION can change without a new image.
+  if ! scripts/up.sh --all; then
     die "servers did not all come back; see the errors above"
   fi
 
