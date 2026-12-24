@@ -7,12 +7,19 @@
 #   STUB_SERVICES   services printed by `compose config --services`
 #                   (default: minecraft-przetrwanie pvp docker-api packs lazymc)
 #   STUB_CONFIG_EXIT    exit code of `compose config --services` (default 0)
-#   STUB_CREATED    services printed by `compose ps -a --status created`
+#   STUB_CHANGED    servers that `compose create` (re)creates; `compose ps -a
+#                   --status created` lists them until `compose up` starts them
+#                   (default: none)
+#   STUB_CREATE_EXIT    exit code of `compose create` (default 0)
+#   STUB_STUCK      servers that stay "created" even after `compose up`
+#   STUB_REQUESTED  servers a player asked the proxy for, as shown by `compose top lazymc`
 #   STUB_SERVERS_STOP_EXIT  exit code of `compose stop` for anything but the proxy (default 0)
 #   STUB_PLAYERS    player count reported by `rcon-cli list` (default 0)
 #   STUB_PULL_EXIT  exit code of `compose pull` (default 0)
 #   STUB_UP_EXIT    exit code of `compose up` for servers (default 0)
 #   STUB_UP_FAIL    one server whose `compose up` fails (exit 1)
+#   STUB_INTERRUPT  one server whose `compose up` sends the calling script a signal
+#   STUB_INTERRUPT_SIGNAL  that signal (default TERM)
 #   STUB_PROXY_UP_EXIT  exit code of `compose up` that starts the proxy (default 0)
 #   STUB_PRUNE_EXIT exit code of `image prune` (default 0)
 echo "docker $*" >>"$STUB_LOG"
@@ -30,9 +37,18 @@ elif [[ "$args" == "config --services" ]]; then
   # shellcheck disable=SC2086 # one service per word is intended
   printf '%s\n' ${STUB_SERVICES:-minecraft-przetrwanie pvp docker-api packs lazymc}
   exit "${STUB_CONFIG_EXIT:-0}"
-elif [[ "$args" == "ps -a --status created --format {{.Service}}" ]]; then
+elif [[ "$args" == create* ]]; then
   # shellcheck disable=SC2086 # one service per word is intended
-  printf '%s\n' ${STUB_CREATED:-}
+  printf '%s\n' ${STUB_CHANGED:-} >"$STUB_LOG.created"
+  exit "${STUB_CREATE_EXIT:-0}"
+elif [[ "$args" == "ps -a --status created --format {{.Service}}" ]]; then
+  cat "$STUB_LOG.created"
+elif [[ "$args" == "top lazymc" ]]; then
+  echo "SERVICE  #  UID   PID  PPID  C  STIME  TTY  TIME      CMD"
+  echo "lazymc   1  root  11   10    0  10:55  ?    00:00:00  lazymc start --config lazymc.pvp.toml"
+  for service in ${STUB_REQUESTED:-}; do
+    echo "lazymc   1  root  12   11    0  10:55  ?    00:00:00  lazymc-docker-proxy --command --group $service"
+  done
 elif [[ "$args" == stop* && "$args" != "stop lazymc" ]]; then
   exit "${STUB_SERVERS_STOP_EXIT:-0}"
 elif [[ "$args" == "ps --services --status running" ]]; then
@@ -45,6 +61,12 @@ elif [[ "$args" == pull* ]]; then
 elif [[ "$args" == up*lazymc* ]]; then
   exit "${STUB_PROXY_UP_EXIT:-0}"
 elif [[ "$args" == up* ]]; then
+  service="${args##* }"
+  [[ "${STUB_INTERRUPT:-}" != "$service" ]] || kill -s "${STUB_INTERRUPT_SIGNAL:-TERM}" "$PPID"
+  if [[ " ${STUB_STUCK:-} " != *" $service "* ]]; then
+    remaining="$(grep -vxF -- "$service" "$STUB_LOG.created")"
+    printf '%s\n' "$remaining" >"$STUB_LOG.created"
+  fi
   [[ -n "${STUB_UP_FAIL:-}" && "$args" == *" $STUB_UP_FAIL" ]] && exit 1
   exit "${STUB_UP_EXIT:-0}"
 fi

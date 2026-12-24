@@ -8,10 +8,11 @@
 # starts a sleeping (stopped) server when a player joins and stops it again
 # once it has been empty for a while (README: On-demand servers).
 #
-# Servers start one at a time: each waits until the previous one is healthy
-# (or has failed), so they never boot all at once. The proxy starts last and
-# stops them all when it starts. Start the stack with scripts/up.sh, not a
-# plain `docker compose up -d` (see that script for why).
+# Start the stack and apply changes with scripts/up.sh, not a plain
+# `docker compose up -d` (see that script for why): it starts the proxy first
+# and boots only the changed servers. With a plain `up -d` servers start one at
+# a time: each waits until the previous one is healthy (or has failed), so they
+# never boot all at once. The proxy starts last and stops them all.
 # Order: minecraft-przetrwanie -> minecraft-kreatywny -> redstone -> pvp
 #        -> cobblemon-przetrwanie -> cobblemon-kreatywny -> mysterious-island
 #        -> harry-potter -> mapa-swiata -> parkour-spiral -> parkour-paradise
@@ -19,7 +20,7 @@
 #        -> lazymc (with docker-api and packs)
 #
 # Usage:
-#   scripts/up.sh                              # start everything, servers asleep
+#   scripts/up.sh                              # start the stack / apply changes
 #   docker compose logs -f lazymc              # proxy: wake and sleep events
 #   docker compose logs -f redstone            # follow logs
 #   docker compose exec pvp rcon-cli           # server console (while awake)

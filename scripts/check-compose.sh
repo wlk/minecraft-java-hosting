@@ -4,8 +4,9 @@
 #   - no two services publish the same host port
 #   - no two services mount the same data directory read-write
 #   - lazymc: no two services share a static IP or a proxy port; each
-#     server's lazymc.server.address is its own static IP; the lazymc service
-#     publishes every server's proxy port on the same host port
+#     server's lazymc.server.address is its own static IP and its lazymc.group
+#     is its service name (up.sh relies on it); the lazymc service publishes
+#     every server's proxy port on the same host port
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -42,6 +43,8 @@ published_by_proxy="$(jq -r '.services.lazymc.ports[]? | select((.published | to
 wrong_addresses="$(jq -r '.services | to_entries[] | select(.value.labels["lazymc.enabled"] == "true")
   | select(.value.labels["lazymc.server.address"]
       != ((.value.networks.servers.ipv4_address // "?") + ":25565")) | .key' <<<"$config_json")"
+wrong_groups="$(jq -r '.services | to_entries[] | select(.value.labels["lazymc.enabled"] == "true")
+  | select(.value.labels["lazymc.group"] != .key) | .key' <<<"$config_json")"
 
 report_duplicates "host ports" "$ports"
 report_duplicates "data directories" "$data_dirs"
@@ -60,6 +63,7 @@ report_list() {
 report_list "lazymc.port not published by the lazymc service on the same host port" \
   "$(comm -23 <(sort -u <<<"$proxy_ports") <(sort -u <<<"$published_by_proxy"))"
 report_list "lazymc.server.address is not the server's own static IP:25565" "$wrong_addresses"
+report_list "lazymc.group is not the service name" "$wrong_groups"
 
 if [[ "$failed" -ne 0 ]]; then
   exit 1
