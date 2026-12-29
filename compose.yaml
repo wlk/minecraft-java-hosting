@@ -16,7 +16,7 @@
 # Order: minecraft-przetrwanie -> minecraft-kreatywny -> redstone -> pvp
 #        -> cobblemon-przetrwanie -> cobblemon-kreatywny -> mysterious-island
 #        -> harry-potter -> mapa-swiata -> parkour-spiral -> parkour-paradise
-#        -> sprint-racer -> voxel-park -> oneblock
+#        -> sprint-racer -> voxel-park -> oneblock -> parkour
 #        -> lazymc (with docker-api and packs)
 #
 # Usage:
@@ -149,7 +149,7 @@ services:
     image: >-
       ghcr.io/joesturge/lazymc-docker-proxy:v2.8.0@sha256:5eeb988a925e842eb8de85bf14cb97546a7a773d29ea35033b75b1d0af40edfe
     depends_on:
-      oneblock: *after
+      parkour: *after
       docker-api:
         condition: service_started
     restart: unless-stopped
@@ -192,6 +192,7 @@ services:
       - "25576:25576"  # sprint-racer
       - "25577:25577"  # voxel-park
       - "25578:25578"  # oneblock
+      - "25579:25579"  # parkour
 
   # Docker API filter for the proxy (CetusGuard): it may list, start and stop
   # containers and nothing else, so a compromised proxy cannot create
@@ -757,3 +758,48 @@ services:
         function ija-one-block:generated/language/set {definition:"pl"}
     volumes:
       - ${DATA_ROOT:-~/minecraft-data}/oneblock:/data
+
+  # An empty superflat world for building parkour courses, with command
+  # blocks. Not a downloaded map, unlike parkour-spiral and parkour-paradise.
+  parkour:
+    <<: *server
+    image: itzg/minecraft-server:latest
+    depends_on:
+      oneblock: *after
+    networks:
+      servers:
+        ipv4_address: 172.30.0.24
+    labels:
+      <<: *lazymc
+      lazymc.group: "parkour"
+      lazymc.server.address: "172.30.0.24:25565"
+      lazymc.port: "25579"
+    environment:
+      <<: *env
+      MAX_MEMORY: "2G"
+      MOTD: "Parkour"
+      MODE: "1"  # 0 = survival, 1 = creative, 2 = adventure
+      TZ: "Europe/Warsaw"
+      FORCE_GAMEMODE: "true"
+      SPAWN_PROTECTION: "0"  # players can build at spawn before they are op
+      VIEW_DISTANCE: "13"
+      LEVEL: "parkour"
+      # Only used when the world is generated. No structures: superflat worlds
+      # have villages by default.
+      LEVEL_TYPE: "minecraft:flat"
+      GENERATE_STRUCTURES: "false"
+      # Command blocks are a game rule since 1.21.9 (README: Game rules).
+      # Always day with clear weather: set both, then stop them changing.
+      RCON_CMDS_STARTUP: |-
+        gamerule command_blocks_work true
+        gamerule spawn_monsters false
+        time set day
+        weather clear
+        gamerule advance_time false
+        gamerule advance_weather false
+      # Every player is an operator on the parkour servers (README: Operators).
+      # Editing command blocks needs it.
+      RCON_CMDS_ON_CONNECT: |-
+        op @a
+    volumes:
+      - ${DATA_ROOT:-~/minecraft-data}/parkour:/data
