@@ -27,6 +27,7 @@ they need a new instance and this group splits.
 | `minecraft-kreatywny`   | 25566 | generated                      | creative  | easy       | monsters off ([game rule](#game-rules))                     |
 | `redstone`              | 25570 | generated                      | creative  | easy       | monsters off ([game rule](#game-rules))                     |
 | `pvp`                   | 25581 | generated                      | survival  | normal     | for PvP fights                                              |
+| `parkour`               | 25579 | generated, superflat           | creative  | easy       | command blocks; everyone is op; monsters off; always sunny  |
 | `harry-potter`          | 25571 | map: The World of Harry Potter | adventure | peaceful   |                                                             |
 | `mapa-swiata`           | 25572 | map: Earth Map World           | creative  | peaceful   | world border 5120 blocks wide                               |
 | `sprint-racer`          | 25576 | map: Sprint Racer              | adventure | normal     | requires its resource pack: accept it on first join (49 MB) |
@@ -268,9 +269,9 @@ names). The image merges them into each server's `ops.json` on every start, so o
 `op <player>` stay. For the same reason, removing a name from `OPS` does not take the rights away: also run
 `deop <player>` in the console of each server.
 
-On `parkour-spiral` and `parkour-paradise` every player is an operator: `RCON_CMDS_ON_CONNECT` runs `op @a`
-within about 10 s of a player joining. The image only notices that the player count went up, so someone who
-joins in the same 10 s as another player leaves gets the rights at the next join. Operators have full rights
+On `parkour`, `parkour-spiral` and `parkour-paradise` every player is an operator: `RCON_CMDS_ON_CONNECT` runs
+`op @a` within about 10 s of a player joining. The image only notices that the player count went up, so someone
+who joins in the same 10 s as another player leaves gets the rights at the next join. Operators have full rights
 (level 4), including `/stop`, `/ban` and `/deop`. To undo it, remove the command and `deop` the players.
 
 ## Game rules
