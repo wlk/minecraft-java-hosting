@@ -27,7 +27,7 @@ they need a new instance and this group splits.
 | `minecraft-kreatywny`   | 25566 | generated                      | creative  | easy       | monsters off ([game rule](#game-rules))                     |
 | `redstone`              | 25570 | generated                      | creative  | easy       | monsters off ([game rule](#game-rules))                     |
 | `pvp`                   | 25581 | generated                      | survival  | normal     | for PvP fights                                              |
-| `parkour`               | 25579 | generated, superflat           | creative  | easy       | command blocks; everyone is op; monsters off; always sunny  |
+| `parkour`               | 25579 | generated, superflat           | creative  | easy       | command blocks; everyone is op; no mobs; always sunny       |
 | `harry-potter`          | 25571 | map: The World of Harry Potter | adventure | peaceful   |                                                             |
 | `mapa-swiata`           | 25572 | map: Earth Map World           | creative  | peaceful   | world border 5120 blocks wide                               |
 | `sprint-racer`          | 25576 | map: Sprint Racer              | adventure | normal     | requires its resource pack: accept it on first join (49 MB) |

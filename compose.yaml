@@ -789,10 +789,12 @@ services:
       LEVEL_TYPE: "minecraft:flat"
       GENERATE_STRUCTURES: "false"
       # Command blocks are a game rule since 1.21.9 (README: Game rules).
+      # spawn_mobs false: no animals either (no rule covers only animals).
       # Always day with clear weather: set both, then stop them changing.
       RCON_CMDS_STARTUP: |-
         gamerule command_blocks_work true
         gamerule spawn_monsters false
+        gamerule spawn_mobs false
         time set day
         weather clear
         gamerule advance_time false
